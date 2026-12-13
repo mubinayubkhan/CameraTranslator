@@ -160,7 +160,19 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             tts?.stop()
             status("Audio playback stopped.")
         }
-        zoomWide.setOnClickListener { if (wideLens == null) showCameraDiagnostics() else switchToWideCamera() }
+        zoomWide.setOnClickListener {
+            if (wideLens != null) {
+                switchToWideCamera()
+            } else {
+                val state = activeCamera?.cameraInfo?.zoomState?.value
+                if (state != null && state.minZoomRatio <= 0.6f && state.maxZoomRatio >= 0.6f) {
+                    setZoom(0.6f)
+                    status("Testing 0.6× through CameraX zoom control. Check whether the view becomes genuinely wider.")
+                } else {
+                    showCameraDiagnostics()
+                }
+            }
+        }
         zoomNormal.setOnClickListener { switchToNormalCamera() }
         zoomTele.setOnClickListener { setZoom(2.0f) }
 
@@ -444,6 +456,9 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                 try { Camera2CameraInfo.from(it.cameraInfo).cameraId } catch (_: Exception) { "unknown" }
             } ?: "none"
             appendLine("CameraX selected rear ID: $selectedId")
+            val zoom = activeCamera?.cameraInfo?.zoomState?.value
+            appendLine("CameraX zoom range: ${zoom?.minZoomRatio ?: "unknown"}× to ${zoom?.maxZoomRatio ?: "unknown"}×")
+            appendLine("CameraX linear zoom: ${zoom?.linearZoom ?: "unknown"}")
             appendLine()
             manager.cameraIdList.forEach { id ->
                 appendLine("Camera ID: $id ${if (cameraXIds.contains(id)) "[CameraX available]" else "[not listed by CameraX]"}")
