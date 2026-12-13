@@ -488,6 +488,32 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                 }
                 appendLine()
             }
+            // Probe numeric IDs omitted from cameraIdList; this reads metadata only and does not open cameras.
+            val listedIds = manager.cameraIdList.toSet()
+            val hiddenCameras = (0..99).mapNotNull { candidate ->
+                val id = candidate.toString()
+                if (id in listedIds) return@mapNotNull null
+                try {
+                    val characteristics = manager.getCameraCharacteristics(id)
+                    val facing = when (characteristics.get(CameraCharacteristics.LENS_FACING)) {
+                        CameraCharacteristics.LENS_FACING_BACK -> "BACK"
+                        CameraCharacteristics.LENS_FACING_FRONT -> "FRONT"
+                        CameraCharacteristics.LENS_FACING_EXTERNAL -> "EXTERNAL"
+                        else -> "UNKNOWN"
+                    }
+                    val focal = characteristics.get(CameraCharacteristics.LENS_INFO_AVAILABLE_FOCAL_LENGTHS)?.joinToString() ?: "not reported"
+                    val sensor = characteristics.get(CameraCharacteristics.SENSOR_INFO_PHYSICAL_SIZE)?.let { "${it.width} x ${it.height} mm" } ?: "not reported"
+                    "$id|$facing|$focal|$sensor"
+                } catch (_: Exception) { null }
+            }
+            appendLine("Hidden numeric camera IDs (metadata probe 0–99): ${hiddenCameras.size}")
+            if (hiddenCameras.isEmpty()) appendLine("  No additional numeric camera IDs responded.")
+            else hiddenCameras.forEach { entry ->
+                val parts = entry.split("|")
+                appendLine("  Camera ID ${parts[0]} [hidden]: ${parts[1]}; focal lengths: ${parts[2]} mm; sensor: ${parts[3]}")
+            }
+            appendLine("Note: Metadata response does not prove a hidden camera can be opened by a third-party app.")
+            appendLine()
             appendLine("Detected physical ultra-wide: ${wideLens?.let { "ID ${it.physicalCameraId}, ${it.focalLength}mm" } ?: "none"}")
         }
         AlertDialog.Builder(this)
