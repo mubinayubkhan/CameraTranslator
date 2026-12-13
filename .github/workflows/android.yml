@@ -19,11 +19,11 @@ jobs:
           gradle-version: "8.9"
       - name: Build debug APK
         run: gradle --no-daemon assembleDebug
-      - name: Name APK CameraTranslator.apk
-        run: cp app/build/outputs/apk/debug/app-debug.apk CameraTranslator.apk
+      - name: Name versioned APK
+        run: cp app/build/outputs/apk/debug/app-debug.apk CameraTranslator-v1.1.0.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: CameraTranslator
-          path: CameraTranslator.apk
+          name: CameraTranslator-v1.1.0
+          path: CameraTranslator-v1.1.0.apk
           if-no-files-found: error
           retention-days: 14
