@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:orientation="vertical" android:background="@color/emerald_dark" android:padding="12dp">
+    <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:text="CAMERA TRANSLATOR" android:textColor="@color/gold" android:textStyle="bold"
+        android:textSize="18sp" android:gravity="center" android:padding="8dp" />
+    <com.google.android.material.card.MaterialCardView
+        android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="0.85"
+        app:cardBackgroundColor="@color/ivory" app:cardCornerRadius="18dp"
+        app:strokeColor="@color/gold" app:strokeWidth="1dp">
+        <ScrollView android:layout_width="match_parent" android:layout_height="match_parent" android:padding="16dp">
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical">
+                <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:text="ENGLISH TRANSLATION" android:textColor="@color/emerald" android:textStyle="bold" android:textSize="12sp"/>
+                <TextView android:id="@+id/translationText" android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:text="Your translation will appear here." android:textColor="@color/charcoal" android:textSize="20sp"
+                    android:paddingTop="10dp" android:paddingBottom="8dp"/>
+                <TextView android:id="@+id/statusText" android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:text="Point your camera at Portuguese or Spanish text." android:textColor="@color/emerald" android:textSize="12sp"/>
+            </LinearLayout>
+        </ScrollView>
+    </com.google.android.material.card.MaterialCardView>
+    <FrameLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1.2"
+        android:layout_marginTop="12dp" android:background="@color/charcoal">
+        <androidx.camera.view.PreviewView android:id="@+id/previewView" android:layout_width="match_parent"
+            android:layout_height="match_parent" app:scaleType="fitCenter"/>
+        <ImageView android:id="@+id/capturedImage" android:layout_width="match_parent" android:layout_height="match_parent"
+            android:scaleType="fitCenter" android:visibility="gone" android:contentDescription="Captured image"/>
+    </FrameLayout>
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal"
+        android:gravity="center" android:paddingTop="10dp">
+        <com.google.android.material.button.MaterialButton android:id="@+id/galleryButton" android:layout_width="0dp"
+            android:layout_height="wrap_content" android:layout_weight="1" android:text="Gallery" android:textColor="@color/ivory" app:backgroundTint="@color/emerald"/>
+        <com.google.android.material.button.MaterialButton android:id="@+id/captureButton" android:layout_width="0dp"
+            android:layout_height="wrap_content" android:layout_weight="1" android:layout_marginHorizontal="5dp"
+            android:text="Capture" android:textColor="@color/emerald_dark" app:backgroundTint="@color/gold"/>
+        <com.google.android.material.button.MaterialButton android:id="@+id/saveButton" android:layout_width="0dp"
+            android:layout_height="wrap_content" android:layout_weight="1" android:text="Save photo" android:textColor="@color/ivory" app:backgroundTint="@color/emerald"/>
+    </LinearLayout>
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center">
+        <com.google.android.material.button.MaterialButton android:id="@+id/retakeButton" android:layout_width="0dp"
+            android:layout_height="wrap_content" android:layout_weight="1" android:text="Retake" android:textColor="@color/ivory" app:backgroundTint="@color/emerald"/>
+        <com.google.android.material.button.MaterialButton android:id="@+id/copyButton" android:layout_width="0dp"
+            android:layout_height="wrap_content" android:layout_weight="1" android:layout_marginHorizontal="5dp"
+            android:text="Copy text" android:textColor="@color/ivory" app:backgroundTint="@color/emerald"/>
+        <com.google.android.material.button.MaterialButton android:id="@+id/speakButton" android:layout_width="0dp"
+            android:layout_height="wrap_content" android:layout_weight="1" android:text="Listen" android:textColor="@color/ivory" app:backgroundTint="@color/emerald"/>
+    </LinearLayout>
+</LinearLayout>
