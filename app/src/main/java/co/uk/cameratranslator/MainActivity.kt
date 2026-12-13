@@ -419,8 +419,8 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             try {
                 bindCamera(CameraSelector.DEFAULT_BACK_CAMERA)
                 wideLens = findUltraWidePhysicalCamera(activeCamera)
-                zoomWide.isEnabled = wideLens != null
-                zoomWide.text = if (wideLens != null) "0.6×\nWide" else "0.6×\nUnavailable"
+                zoomWide.isEnabled = true
+                zoomWide.text = if (wideLens != null) "0.6×\nWide" else "0.6×\nDiagnose"
                 zoomTele.isEnabled = activeCamera?.cameraInfo?.zoomState?.value?.maxZoomRatio?.let { it >= 2f } ?: false
                 status(if (wideLens != null) "Ultra-wide physical lens found (${wideLens!!.focalLength}mm). Tap 0.6× to switch." else "No separate ultra-wide physical lens is exposed by the selected rear camera.")
                 setZoom(1.0f)
