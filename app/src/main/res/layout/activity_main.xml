@@ -41,14 +41,14 @@
 
     <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
         android:orientation="horizontal" android:gravity="center" android:paddingVertical="7dp">
-        <com.google.android.material.button.MaterialButton android:layout_width="0dp" android:layout_height="48dp"
-            android:layout_weight="1" android:text="Auto detect" android:textAllCaps="false"
-            android:textColor="@color/ivory" app:backgroundTint="@color/emerald"/>
+        <TextView android:id="@+id/sourceLanguageLabel" android:layout_width="0dp" android:layout_height="48dp"
+            android:layout_weight="1" android:gravity="center" android:text="🔎  Auto detect"
+            android:textColor="@color/ivory" android:textSize="15sp" android:background="@drawable/language_chip"/>
         <TextView android:layout_width="42dp" android:layout_height="wrap_content" android:text="⇄"
             android:textColor="@color/gold" android:textSize="25sp" android:gravity="center"/>
-        <com.google.android.material.button.MaterialButton android:layout_width="0dp" android:layout_height="48dp"
-            android:layout_weight="1" android:text="🇬🇧  English" android:textAllCaps="false"
-            android:textColor="@color/ivory" app:backgroundTint="@color/emerald"/>
+        <TextView android:layout_width="0dp" android:layout_height="48dp" android:layout_weight="1"
+            android:gravity="center" android:text="🇬🇧  English" android:textColor="@color/ivory"
+            android:textSize="15sp" android:background="@drawable/language_chip"/>
     </LinearLayout>
 
     <com.google.android.material.card.MaterialCardView android:layout_width="match_parent"
@@ -76,18 +76,18 @@
             <View android:layout_width="match_parent" android:layout_height="1dp" android:background="#28735F"/>
             <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
                 android:orientation="horizontal" android:gravity="center_vertical">
-                <com.google.android.material.button.MaterialButton android:id="@+id/speakButton"
+                <com.google.android.material.button.MaterialButton android:id="@+id/sourceSpeakButton"
                     android:layout_width="0dp" android:layout_height="44dp" android:layout_weight="1"
-                    android:text="◖ Listen" android:textAllCaps="false" android:textColor="@color/ivory"
-                    app:backgroundTint="#0A5945"/>
+                    android:text="🔊" android:contentDescription="Listen to original language"
+                    android:textSize="20sp" android:textColor="@color/ivory" app:backgroundTint="#0A5945"/>
                 <com.google.android.material.button.MaterialButton android:id="@+id/stopButton"
                     android:layout_width="0dp" android:layout_height="44dp" android:layout_weight="1"
-                    android:layout_marginHorizontal="4dp" android:text="■ Stop" android:textAllCaps="false"
+                    android:layout_marginHorizontal="4dp" android:text="■" android:contentDescription="Stop audio" android:textSize="20sp"
                     android:textColor="@color/gold" app:backgroundTint="#073B30"/>
-                <com.google.android.material.button.MaterialButton android:id="@+id/playButton"
+                <com.google.android.material.button.MaterialButton android:id="@+id/englishSpeakButton"
                     android:layout_width="0dp" android:layout_height="44dp" android:layout_weight="1"
-                    android:text="▶ Play" android:textAllCaps="false" android:textColor="@color/ivory"
-                    app:backgroundTint="#0A5945"/>
+                    android:text="🇬🇧 🔊" android:contentDescription="Listen to English translation"
+                    android:textSize="17sp" android:textColor="@color/ivory" app:backgroundTint="#0A5945"/>
             </LinearLayout>
         </LinearLayout>
     </com.google.android.material.card.MaterialCardView>
@@ -96,18 +96,18 @@
         android:orientation="horizontal" android:gravity="center" android:paddingTop="7dp">
         <com.google.android.material.button.MaterialButton android:id="@+id/galleryButton"
             android:layout_width="0dp" android:layout_height="54dp" android:layout_weight="1"
-            android:text="▧  Gallery" android:textAllCaps="false" android:textColor="@color/ivory"
+            android:text="▧" android:contentDescription="Open gallery" android:textSize="24sp" android:textColor="@color/ivory"
             app:backgroundTint="#064638"/>
         <com.google.android.material.button.MaterialButton android:id="@+id/captureButton"
             android:layout_width="0dp" android:layout_height="62dp" android:layout_weight="1.2"
-            android:layout_marginHorizontal="5dp" android:text="◎  Capture" android:textAllCaps="false"
+            android:layout_marginHorizontal="5dp" android:text="📷" android:contentDescription="Capture photo" android:textSize="26sp"
             android:textStyle="bold" android:textColor="@color/emerald_dark" app:backgroundTint="@color/gold"/>
         <com.google.android.material.button.MaterialButton android:id="@+id/retakeButton"
             android:layout_width="0dp" android:layout_height="54dp" android:layout_weight="1"
-            android:text="⟳  Retake" android:textAllCaps="false" android:textColor="@color/ivory"
+            android:text="⟳" android:contentDescription="Retake photo" android:textSize="24sp" android:textColor="@color/ivory"
             app:backgroundTint="#064638"/>
     </LinearLayout>
     <com.google.android.material.button.MaterialButton android:id="@+id/saveButton"
-        android:layout_width="match_parent" android:layout_height="40dp" android:text="Save original photo"
+        android:layout_width="match_parent" android:layout_height="40dp" android:text="↓  Save original photo"
         android:textAllCaps="false" android:textColor="@color/gold" app:backgroundTint="#032F25"/>
 </LinearLayout>
