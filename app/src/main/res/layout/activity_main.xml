@@ -8,7 +8,7 @@
         <ImageView android:layout_width="42dp" android:layout_height="42dp"
             android:src="@drawable/ic_camera_translator" android:contentDescription="Camera Translator icon"/>
         <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
-            android:text="Camera Translator" android:textColor="@color/ivory" android:textSize="22sp"
+            android:id="@+id/appTitleHomeButton" android:text="Camera Translator" android:textColor="@color/ivory" android:textSize="22sp"
             android:textStyle="bold" android:gravity="center"/>
         <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
             android:text="⚙" android:textColor="@color/ivory" android:textSize="25sp" android:padding="6dp"/>
