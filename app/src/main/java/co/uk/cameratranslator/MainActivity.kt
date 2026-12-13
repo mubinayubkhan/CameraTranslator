@@ -23,6 +23,7 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.camera.core.Camera
 import androidx.camera.core.CameraSelector
 import androidx.camera.camera2.interop.Camera2CameraInfo
+import androidx.camera.camera2.interop.Camera2Interop
 import androidx.camera.core.ImageCapture
 import androidx.camera.core.ImageCaptureException
 import androidx.camera.core.Preview
@@ -409,38 +410,49 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     }
 
     private fun findUltraWidePhysicalCameraId(): String? {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) return null
         return try {
             val manager = getSystemService(CAMERA_SERVICE) as CameraManager
-            val backCameras = manager.cameraIdList.mapNotNull { id ->
+            val logicalBackId = manager.cameraIdList.firstOrNull { id ->
+                manager.getCameraCharacteristics(id).get(CameraCharacteristics.LENS_FACING) ==
+                    CameraCharacteristics.LENS_FACING_BACK &&
+                manager.getCameraCharacteristics(id).get(CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES)
+                    ?.contains(CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES_LOGICAL_MULTI_CAMERA) == true
+            } ?: return null
+            val logicalChars = manager.getCameraCharacteristics(logicalBackId)
+            val physicalIds = logicalChars.physicalCameraIds
+            val lenses = physicalIds.mapNotNull { id ->
                 val chars = manager.getCameraCharacteristics(id)
-                if (chars.get(CameraCharacteristics.LENS_FACING) != CameraCharacteristics.LENS_FACING_BACK) return@mapNotNull null
-                val focal = chars.get(CameraCharacteristics.LENS_INFO_AVAILABLE_FOCAL_LENGTHS)?.minOrNull() ?: return@mapNotNull null
-                Triple(id, focal, chars.get(CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES)?.contains(
-                    CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES_BACKWARD_COMPATIBLE
-                ) == true)
-            }.filter { it.third }
-            if (backCameras.size < 2) return null
-            val sorted = backCameras.sortedBy { it.second }
-            val widest = sorted.first()
-            val main = sorted.getOrNull(1) ?: return null
-            if (widest.second < main.second * 0.78f) widest.first else null
+                val focal = chars.get(CameraCharacteristics.LENS_INFO_AVAILABLE_FOCAL_LENGTHS)?.minOrNull()
+                if (focal == null) null else id to focal
+            }.sortedBy { it.second }
+            // The shortest focal-length physical camera is the widest lens.
+            lenses.firstOrNull()?.first
         } catch (_: Exception) { null }
     }
 
-    private fun bindCamera(selector: CameraSelector) {
+    private fun bindCamera(selector: CameraSelector, physicalCameraId: String? = null) {
         val provider = ProcessCameraProvider.getInstance(this).get()
         provider.unbindAll()
-        val previewBuilder = Preview.Builder().build().also { it.setSurfaceProvider(preview.surfaceProvider) }
-        val captureBuilder = ImageCapture.Builder().setCaptureMode(ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY).build()
-        activeCamera = provider.bindToLifecycle(this, selector, previewBuilder, captureBuilder)
-        previewUseCase = previewBuilder
-        captureUseCase = captureBuilder
-    }
 
-    private fun selectorForCameraId(cameraId: String): CameraSelector =
-        CameraSelector.Builder().addCameraFilter { infos ->
-            infos.filter { Camera2CameraInfo.from(it).cameraId == cameraId }
-        }.build()
+        val previewBuilder = Preview.Builder()
+        val captureBuilder = ImageCapture.Builder()
+            .setCaptureMode(ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY)
+
+        if (physicalCameraId != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            // Both use cases must request the same physical lens on a logical multi-camera.
+            Camera2Interop.Extender(previewBuilder).setPhysicalCameraId(physicalCameraId)
+            Camera2Interop.Extender(captureBuilder).setPhysicalCameraId(physicalCameraId)
+        }
+
+        val previewUseCase = previewBuilder.build().also {
+            it.setSurfaceProvider(preview.surfaceProvider)
+        }
+        val captureUseCase = captureBuilder.build()
+        activeCamera = provider.bindToLifecycle(this, selector, previewUseCase, captureUseCase)
+        this.previewUseCase = previewUseCase
+        this.captureUseCase = captureUseCase
+    }
 
     private fun switchToWideCamera() {
         val physicalId = widePhysicalCameraId
@@ -449,7 +461,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             return
         }
         try {
-            bindCamera(selectorForCameraId(physicalId))
+            bindCamera(CameraSelector.DEFAULT_BACK_CAMERA, physicalId)
             zoomWide.isEnabled = true
             zoomWide.setBackgroundColor(ContextCompat.getColor(this, R.color.gold))
             zoomWide.setTextColor(ContextCompat.getColor(this, R.color.emerald_dark))
