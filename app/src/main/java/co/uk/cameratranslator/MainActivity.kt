@@ -86,7 +86,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     }
 
     private val audioPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted) startVoiceRecognition() else voiceStatus("Microphone permission is required for voice translation.")
+        if (granted) { continuousListening = true; findViewById<MaterialButton?>(R.id.voiceMicButton)?.text = "■  End conversation"; startVoiceRecognition() } else voiceStatus("Microphone permission is required for voice translation.")
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
