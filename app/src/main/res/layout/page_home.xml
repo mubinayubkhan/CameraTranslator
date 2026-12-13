@@ -53,6 +53,25 @@
     android:textAllCaps="false" android:textColor="@color/ivory" app:backgroundTint="#0A7558"/>
   </LinearLayout>
  </com.google.android.material.card.MaterialCardView>
+ <com.google.android.material.card.MaterialCardView android:layout_width="match_parent"
+  android:layout_height="wrap_content" android:layout_marginTop="16dp"
+  app:cardBackgroundColor="#064638" app:cardCornerRadius="22dp" app:strokeColor="@color/gold" app:strokeWidth="1dp">
+  <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+   android:orientation="horizontal" android:gravity="center_vertical" android:padding="20dp">
+   <TextView android:layout_width="66dp" android:layout_height="66dp" android:gravity="center"
+    android:text="🧭" android:textSize="42sp"/>
+   <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content"
+    android:layout_weight="1" android:orientation="vertical" android:paddingStart="12dp">
+    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+     android:text="Tourist Explorer" android:textColor="@color/ivory" android:textSize="20sp" android:textStyle="bold"/>
+    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+     android:text="Discover places, activities and events" android:textColor="#D1E1D8" android:textSize="13sp"/>
+   </LinearLayout>
+   <com.google.android.material.button.MaterialButton android:id="@+id/openExplorerButton"
+    android:layout_width="wrap_content" android:layout_height="48dp" android:text="Explore"
+    android:textAllCaps="false" android:textColor="@color/emerald_dark" app:backgroundTint="@color/gold"/>
+  </LinearLayout>
+ </com.google.android.material.card.MaterialCardView>
  <Space android:layout_width="1dp" android:layout_height="0dp" android:layout_weight="1"/>
  <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
   android:text="SPANISH  •  PORTUGUESE  •  ENGLISH" android:textColor="@color/gold"
