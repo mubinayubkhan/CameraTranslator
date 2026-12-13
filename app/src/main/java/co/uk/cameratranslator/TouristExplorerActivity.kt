@@ -50,6 +50,8 @@ class TouristExplorerActivity : AppCompatActivity(), LocationListener {
         setContentView(R.layout.page_tourist_explorer)
         mapView = findViewById(R.id.explorerMapView)
         locationStatus = findViewById(R.id.explorerLocationStatus)
+        @Suppress("DEPRECATION")
+        findViewById<TextView>(R.id.explorerVersionStamp).text = "v${packageManager.getPackageInfo(packageName, 0).versionName ?: "unknown"}"
         findViewById<MaterialButton>(R.id.explorerBackButton).setOnClickListener { finish() }
         findViewById<MaterialButton>(R.id.explorerLocateButton).setOnClickListener { centreOnCurrentLocation() }
         findViewById<MaterialButton>(R.id.explorerZoomInButton).setOnClickListener { map?.animateCamera(CameraUpdateFactory.zoomIn()) }
