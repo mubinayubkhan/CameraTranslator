@@ -34,9 +34,7 @@
                 android:minWidth="0dp"
                 android:text="‹"
                 android:textColor="@color/gold"
-                android:textSize="30sp"
-                app:insetBottom="0dp"
-                app:insetTop="0dp" />
+                android:textSize="30sp" />
             <LinearLayout
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
@@ -83,9 +81,7 @@
             android:textColor="@color/emerald_dark"
             android:textSize="24sp"
             app:backgroundTint="@color/ivory"
-            app:cornerRadius="26dp"
-            app:insetBottom="0dp"
-            app:insetTop="0dp" />
+            app:cornerRadius="26dp" />
         <com.google.android.material.button.MaterialButton
             android:id="@+id/explorerZoomInButton"
             android:layout_width="52dp"
@@ -97,9 +93,7 @@
             android:textColor="@color/emerald_dark"
             android:textSize="24sp"
             app:backgroundTint="@color/ivory"
-            app:cornerRadius="14dp"
-            app:insetBottom="0dp"
-            app:insetTop="0dp" />
+            app:cornerRadius="14dp" />
         <com.google.android.material.button.MaterialButton
             android:id="@+id/explorerZoomOutButton"
             android:layout_width="52dp"
@@ -111,9 +105,7 @@
             android:textColor="@color/emerald_dark"
             android:textSize="24sp"
             app:backgroundTint="@color/ivory"
-            app:cornerRadius="14dp"
-            app:insetBottom="0dp"
-            app:insetTop="0dp" />
+            app:cornerRadius="14dp" />
     </LinearLayout>
 
     <com.google.android.material.card.MaterialCardView
