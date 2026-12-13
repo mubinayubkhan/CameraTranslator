@@ -1,0 +1,140 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/emerald_dark">
+
+    <org.maplibre.android.maps.MapView
+        android:id="@+id/explorerMapView"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent" />
+
+    <com.google.android.material.card.MaterialCardView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_gravity="top"
+        android:layout_margin="14dp"
+        app:cardBackgroundColor="#F5032F25"
+        app:cardCornerRadius="18dp"
+        app:strokeColor="@color/gold"
+        app:strokeWidth="1dp">
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:padding="12dp">
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/explorerBackButton"
+                style="@style/Widget.MaterialComponents.Button.TextButton"
+                android:layout_width="44dp"
+                android:layout_height="48dp"
+                android:contentDescription="Back to home"
+                android:minWidth="0dp"
+                android:text="‹"
+                android:textColor="@color/gold"
+                android:textSize="30sp"
+                app:insetBottom="0dp"
+                app:insetTop="0dp" />
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:orientation="vertical"
+                android:paddingStart="8dp">
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="Tourist Explorer"
+                    android:textColor="@color/ivory"
+                    android:textSize="19sp"
+                    android:textStyle="bold" />
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="Discover Portugal &amp; Spain"
+                    android:textColor="#C6D9CF"
+                    android:textSize="12sp" />
+            </LinearLayout>
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="✦"
+                android:textColor="@color/gold"
+                android:textSize="23sp"
+                android:paddingEnd="8dp" />
+        </LinearLayout>
+    </com.google.android.material.card.MaterialCardView>
+
+    <LinearLayout
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="end|center_vertical"
+        android:layout_marginEnd="14dp"
+        android:orientation="vertical">
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/explorerLocateButton"
+            android:layout_width="52dp"
+            android:layout_height="52dp"
+            android:contentDescription="Centre on my location"
+            android:minWidth="0dp"
+            android:text="◎"
+            android:textColor="@color/emerald_dark"
+            android:textSize="24sp"
+            app:backgroundTint="@color/ivory"
+            app:cornerRadius="26dp"
+            app:insetBottom="0dp"
+            app:insetTop="0dp" />
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/explorerZoomInButton"
+            android:layout_width="52dp"
+            android:layout_height="48dp"
+            android:layout_marginTop="12dp"
+            android:contentDescription="Zoom in"
+            android:minWidth="0dp"
+            android:text="+"
+            android:textColor="@color/emerald_dark"
+            android:textSize="24sp"
+            app:backgroundTint="@color/ivory"
+            app:cornerRadius="14dp"
+            app:insetBottom="0dp"
+            app:insetTop="0dp" />
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/explorerZoomOutButton"
+            android:layout_width="52dp"
+            android:layout_height="48dp"
+            android:layout_marginTop="4dp"
+            android:contentDescription="Zoom out"
+            android:minWidth="0dp"
+            android:text="−"
+            android:textColor="@color/emerald_dark"
+            android:textSize="24sp"
+            app:backgroundTint="@color/ivory"
+            app:cornerRadius="14dp"
+            app:insetBottom="0dp"
+            app:insetTop="0dp" />
+    </LinearLayout>
+
+    <com.google.android.material.card.MaterialCardView
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="bottom|start"
+        android:layout_margin="14dp"
+        app:cardBackgroundColor="#F5032F25"
+        app:cardCornerRadius="14dp"
+        app:strokeColor="#80D6B56D"
+        app:strokeWidth="1dp">
+        <TextView
+            android:id="@+id/explorerLocationStatus"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:paddingStart="14dp"
+            android:paddingTop="9dp"
+            android:paddingEnd="14dp"
+            android:paddingBottom="9dp"
+            android:text="Loading map…"
+            android:textColor="@color/ivory"
+            android:textSize="12sp" />
+    </com.google.android.material.card.MaterialCardView>
+</FrameLayout>
