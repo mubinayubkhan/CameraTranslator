@@ -14,6 +14,7 @@ import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
+import androidx.camera.core.Camera
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.ImageCapture
 import androidx.camera.core.ImageCaptureException
@@ -37,10 +38,14 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     private lateinit var capturedView: ImageView
     private lateinit var translated: TextView
     private lateinit var statusView: TextView
+    private lateinit var lensButton: MaterialButton
     private var captureUseCase: ImageCapture? = null
+    private var activeCamera: Camera? = null
     private var bitmap: Bitmap? = null
     private var translator: Translator? = null
     private var tts: TextToSpeech? = null
+    private var wideAngle = false
+    private var wideAngleAvailable = false
 
     private val permission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) startCamera() else status("Camera permission is required.")
@@ -66,6 +71,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         capturedView = findViewById(R.id.capturedImage)
         translated = findViewById(R.id.translationText)
         statusView = findViewById(R.id.statusText)
+        lensButton = findViewById(R.id.lensButton)
         tts = TextToSpeech(this, this)
 
         findViewById<MaterialButton>(R.id.captureButton).setOnClickListener { capture() }
@@ -81,8 +87,17 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             }
         }
         findViewById<MaterialButton>(R.id.speakButton).setOnClickListener {
-            tts?.speak(translated.text.toString(), TextToSpeech.QUEUE_FLUSH, null, "translation")
+            val value = translated.text.toString()
+            if (value.isNotBlank() && value != "Your translation will appear here.") {
+                tts?.speak(value, TextToSpeech.QUEUE_FLUSH, null, "translation")
+            }
         }
+        findViewById<MaterialButton>(R.id.stopButton).setOnClickListener {
+            tts?.stop()
+            status("Audio playback stopped.")
+        }
+        lensButton.setOnClickListener { toggleWideAngle() }
+
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) startCamera()
         else permission.launch(Manifest.permission.CAMERA)
     }
@@ -95,9 +110,33 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             captureUseCase = ImageCapture.Builder().setCaptureMode(ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY).build()
             try {
                 provider.unbindAll()
-                provider.bindToLifecycle(this, CameraSelector.DEFAULT_BACK_CAMERA, previewUseCase, captureUseCase)
-                status("Ready. Capture Portuguese or Spanish text.")
+                activeCamera = provider.bindToLifecycle(this, CameraSelector.DEFAULT_BACK_CAMERA, previewUseCase, captureUseCase)
+                val minZoom = activeCamera?.cameraInfo?.zoomState?.value?.minZoomRatio ?: 1f
+                wideAngleAvailable = minZoom < 0.99f
+                lensButton.isEnabled = wideAngleAvailable
+                lensButton.text = if (wideAngleAvailable) "Wide angle: Off" else "Wide angle unavailable"
+                if (!wideAngleAvailable) status("This phone's camera does not expose an ultra-wide lens to the app.")
+                else status("Ready. Wide-angle capture is available.")
             } catch (e: Exception) { status("Camera error: ${e.localizedMessage}") }
+        }, ContextCompat.getMainExecutor(this))
+    }
+
+    private fun toggleWideAngle() {
+        val camera = activeCamera
+        if (camera == null || !wideAngleAvailable) {
+            status("Wide-angle lens is not available on this camera.")
+            return
+        }
+        val minZoom = camera.cameraInfo.zoomState.value?.minZoomRatio ?: 1f
+        if (!wideAngle && minZoom >= 1f) {
+            status("This device does not support an ultra-wide camera view.")
+            return
+        }
+        wideAngle = !wideAngle
+        val target = if (wideAngle) minZoom else 1f
+        camera.cameraControl.setZoomRatio(target).addListener({
+            lensButton.text = if (wideAngle) "Wide angle: On" else "Wide angle: Off"
+            status(if (wideAngle) "Wide-angle view enabled." else "Normal camera view enabled.")
         }, ContextCompat.getMainExecutor(this))
     }
 
@@ -132,6 +171,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     }
 
     private fun retake() {
+        tts?.stop()
         bitmap = null
         capturedView.setImageDrawable(null)
         capturedView.visibility = View.GONE
@@ -196,8 +236,8 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     private fun status(message: String) { statusView.text = message }
     override fun onInit(result: Int) { if (result == TextToSpeech.SUCCESS) tts?.language = Locale.UK }
     override fun onDestroy() {
-        translator?.close()
         tts?.stop()
+        translator?.close()
         tts?.shutdown()
         super.onDestroy()
     }
