@@ -137,6 +137,8 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         zoomWide = findViewById(R.id.zoomWideButton)
         zoomWide.text = "0.6×\nChecking…"
         zoomWide.isEnabled = false
+        zoomWide.text = "0.6×\nChecking…"
+        zoomWide.isEnabled = false
         zoomNormal = findViewById(R.id.zoomNormalButton)
         zoomTele = findViewById(R.id.zoomTeleButton)
         sourceLanguageLabel = findViewById(R.id.sourceLanguageLabel)
