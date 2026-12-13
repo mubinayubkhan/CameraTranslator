@@ -3,6 +3,7 @@ package co.uk.cameratranslator
 import android.Manifest
 import android.content.ContentValues
 import android.content.Intent
+import android.app.AlertDialog
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import android.speech.RecognitionListener
@@ -134,6 +135,8 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         translated = findViewById(R.id.translationText)
         statusView = findViewById(R.id.statusText)
         zoomWide = findViewById(R.id.zoomWideButton)
+        zoomWide.text = "0.6×\nChecking…"
+        zoomWide.isEnabled = false
         zoomNormal = findViewById(R.id.zoomNormalButton)
         zoomTele = findViewById(R.id.zoomTeleButton)
         sourceLanguageLabel = findViewById(R.id.sourceLanguageLabel)
@@ -155,7 +158,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             tts?.stop()
             status("Audio playback stopped.")
         }
-        zoomWide.setOnClickListener { switchToWideCamera() }
+        zoomWide.setOnClickListener { if (wideLens == null) showCameraDiagnostics() else switchToWideCamera() }
         zoomNormal.setOnClickListener { switchToNormalCamera() }
         zoomTele.setOnClickListener { setZoom(2.0f) }
 
@@ -421,6 +424,65 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                 setZoom(1.0f)
             } catch (e: Exception) { status("Camera error: ${e.localizedMessage}") }
         }, ContextCompat.getMainExecutor(this))
+    }
+
+    private fun showCameraDiagnostics() {
+        val report = buildString {
+            appendLine("CameraTranslator camera diagnostic")
+            appendLine("Device: ${Build.MANUFACTURER} ${Build.MODEL}")
+            appendLine("Android: ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})")
+            appendLine()
+            val manager = getSystemService(CAMERA_SERVICE) as CameraManager
+            val provider = ProcessCameraProvider.getInstance(this@MainActivity).get()
+            val cameraXIds = provider.availableCameraInfos.mapNotNull { info ->
+                try { Camera2CameraInfo.from(info).cameraId } catch (_: Exception) { null }
+            }.toSet()
+            appendLine("CameraX available camera IDs: ${cameraXIds.joinToString().ifBlank { "none" }}")
+            val selectedId = activeCamera?.let {
+                try { Camera2CameraInfo.from(it.cameraInfo).cameraId } catch (_: Exception) { "unknown" }
+            } ?: "none"
+            appendLine("CameraX selected rear ID: $selectedId")
+            appendLine()
+            manager.cameraIdList.forEach { id ->
+                appendLine("Camera ID: $id ${if (cameraXIds.contains(id)) "[CameraX available]" else "[not listed by CameraX]"}")
+                try {
+                    val c = manager.getCameraCharacteristics(id)
+                    val facing = when (c.get(CameraCharacteristics.LENS_FACING)) {
+                        CameraCharacteristics.LENS_FACING_BACK -> "BACK"
+                        CameraCharacteristics.LENS_FACING_FRONT -> "FRONT"
+                        CameraCharacteristics.LENS_FACING_EXTERNAL -> "EXTERNAL"
+                        else -> "UNKNOWN"
+                    }
+                    appendLine("  Facing: $facing")
+                    appendLine("  Focal lengths: ${c.get(CameraCharacteristics.LENS_INFO_AVAILABLE_FOCAL_LENGTHS)?.joinToString() ?: "not reported"}")
+                    appendLine("  Sensor size: ${c.get(CameraCharacteristics.SENSOR_INFO_PHYSICAL_SIZE)?.let { "${it.width} x ${it.height} mm" } ?: "not reported"}")
+                    appendLine("  Hardware level: ${when (c.get(CameraCharacteristics.INFO_SUPPORTED_HARDWARE_LEVEL)) {
+                        CameraCharacteristics.INFO_SUPPORTED_HARDWARE_LEVEL_LEGACY -> "LEGACY"
+                        CameraCharacteristics.INFO_SUPPORTED_HARDWARE_LEVEL_LIMITED -> "LIMITED"
+                        CameraCharacteristics.INFO_SUPPORTED_HARDWARE_LEVEL_FULL -> "FULL"
+                        CameraCharacteristics.INFO_SUPPORTED_HARDWARE_LEVEL_3 -> "LEVEL_3"
+                        CameraCharacteristics.INFO_SUPPORTED_HARDWARE_LEVEL_EXTERNAL -> "EXTERNAL"
+                        else -> "unknown"
+                    }}")
+                    appendLine("  Physical child IDs: ${if (Build.VERSION.SDK_INT >= 28) c.physicalCameraIds.joinToString().ifBlank { "none" } else "API < 28"}")
+                    appendLine("  Capabilities: ${c.get(CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES)?.joinToString() ?: "not reported"}")
+                } catch (e: Exception) {
+                    appendLine("  Could not read characteristics: ${e.javaClass.simpleName}: ${e.localizedMessage}")
+                }
+                appendLine()
+            }
+            appendLine("Detected physical ultra-wide: ${wideLens?.let { "ID ${it.physicalCameraId}, ${it.focalLength}mm" } ?: "none"}")
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Camera diagnostics")
+            .setMessage(report)
+            .setPositiveButton("Copy report") { _, _ ->
+                val clipboard = getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Camera diagnostics", report))
+                Toast.makeText(this, "Diagnostic report copied", Toast.LENGTH_SHORT).show()
+            }
+            .setNegativeButton("Close", null)
+            .show()
     }
 
     private fun findUltraWidePhysicalCamera(camera: Camera?): WideLens? {
