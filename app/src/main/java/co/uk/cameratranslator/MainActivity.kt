@@ -97,6 +97,16 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         showHome()
     }
 
+    private fun setVersionStamp(viewId: Int) {
+        val info = if (Build.VERSION.SDK_INT >= 33) {
+            packageManager.getPackageInfo(packageName, PackageManager.PackageInfoFlags.of(0))
+        } else {
+            @Suppress("DEPRECATION")
+            packageManager.getPackageInfo(packageName, 0)
+        }
+        findViewById<TextView>(viewId)?.text = "v${info.versionName ?: "unknown"}"
+    }
+
     private fun stopCameraAndReturnHome() {
         tts?.stop()
         val future = ProcessCameraProvider.getInstance(this)
@@ -111,12 +121,14 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         speechRecognizer?.destroy()
         speechRecognizer = null
         setContentView(R.layout.page_home)
+        setVersionStamp(R.id.versionStamp)
         findViewById<MaterialButton>(R.id.openCameraButton).setOnClickListener { showCamera() }
         findViewById<MaterialButton>(R.id.openVoiceButton).setOnClickListener { showVoice() }
     }
 
     private fun showCamera() {
         setContentView(R.layout.activity_main)
+        setVersionStamp(R.id.versionStamp)
         preview = findViewById(R.id.previewView)
         capturedView = findViewById(R.id.capturedImage)
         translated = findViewById(R.id.translationText)
@@ -158,6 +170,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
 
     private fun showVoice() {
         setContentView(R.layout.page_voice)
+        setVersionStamp(R.id.versionStamp)
         updateVoiceLanguageLabels()
         findViewById<MaterialButton>(R.id.voiceBackButton).setOnClickListener {
             stopVoiceSession()
@@ -399,44 +412,42 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             previewUseCase = Preview.Builder().build().also { it.setSurfaceProvider(preview.surfaceProvider) }
             captureUseCase = ImageCapture.Builder().setCaptureMode(ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY).build()
             try {
-                wideLens = findUltraWidePhysicalCamera()
                 bindCamera(CameraSelector.DEFAULT_BACK_CAMERA)
+                wideLens = findUltraWidePhysicalCamera(activeCamera)
                 zoomWide.isEnabled = wideLens != null
                 zoomWide.text = if (wideLens != null) "0.6×\nWide" else "0.6×\nUnavailable"
                 zoomTele.isEnabled = activeCamera?.cameraInfo?.zoomState?.value?.maxZoomRatio?.let { it >= 2f } ?: false
-                status(if (wideLens != null) "Ultra-wide lens detected." else "The camera service is not exposing a separate ultra-wide lens.")
+                status(if (wideLens != null) "Ultra-wide physical lens found (${wideLens!!.focalLength}mm). Tap 0.6× to switch." else "No separate ultra-wide physical lens is exposed by the selected rear camera.")
                 setZoom(1.0f)
             } catch (e: Exception) { status("Camera error: ${e.localizedMessage}") }
         }, ContextCompat.getMainExecutor(this))
     }
 
-    private fun findUltraWidePhysicalCamera(): WideLens? {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) return null
+    private fun findUltraWidePhysicalCamera(camera: Camera?): WideLens? {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P || camera == null) return null
         return try {
             val manager = getSystemService(CAMERA_SERVICE) as CameraManager
-            val candidates = mutableListOf<WideLens>()
-            // Inspect every rear logical multi-camera, not just the first one returned by Android.
-            manager.cameraIdList.forEach { logicalId ->
-                val logicalChars = try { manager.getCameraCharacteristics(logicalId) } catch (_: Exception) { return@forEach }
-                val isRear = logicalChars.get(CameraCharacteristics.LENS_FACING) == CameraCharacteristics.LENS_FACING_BACK
-                val isLogical = logicalChars.get(CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES)
-                    ?.contains(CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES_LOGICAL_MULTI_CAMERA) == true
-                if (!isRear || !isLogical) return@forEach
+            // Use the exact logical camera CameraX selected as DEFAULT_BACK_CAMERA.
+            val logicalId = Camera2CameraInfo.from(camera.cameraInfo).cameraId
+            val logicalChars = manager.getCameraCharacteristics(logicalId)
+            val physicalIds = logicalChars.physicalCameraIds
+            if (physicalIds.isEmpty()) return null
 
-                logicalChars.physicalCameraIds.forEach physicalLoop@{ physicalId ->
-                    try {
-                        val chars = manager.getCameraCharacteristics(physicalId)
-                        if (chars.get(CameraCharacteristics.LENS_FACING) != CameraCharacteristics.LENS_FACING_BACK) return@physicalLoop
-                        val focal = chars.get(CameraCharacteristics.LENS_INFO_AVAILABLE_FOCAL_LENGTHS)?.minOrNull()
-                            ?: return@physicalLoop
-                        candidates.add(WideLens(logicalId, physicalId, focal))
-                    } catch (_: Exception) {
-                        // Ignore physical cameras that the vendor camera service does not expose.
-                    }
-                }
+            val logicalFocal = logicalChars.get(CameraCharacteristics.LENS_INFO_AVAILABLE_FOCAL_LENGTHS)
+                ?.minOrNull() ?: return null
+            val physicalCandidates = physicalIds.mapNotNull { physicalId ->
+                try {
+                    val chars = manager.getCameraCharacteristics(physicalId)
+                    if (chars.get(CameraCharacteristics.LENS_FACING) != CameraCharacteristics.LENS_FACING_BACK) return@mapNotNull null
+                    val focal = chars.get(CameraCharacteristics.LENS_INFO_AVAILABLE_FOCAL_LENGTHS)?.minOrNull()
+                        ?: return@mapNotNull null
+                    WideLens(logicalId, physicalId, focal)
+                } catch (_: Exception) { null }
             }
-            // The shortest focal length among all exposed rear physical lenses is the widest.
-            candidates.minByOrNull { it.focalLength }
+            // Reject the main lens: a genuine ultra-wide should have a materially shorter focal length.
+            physicalCandidates
+                .filter { it.focalLength < logicalFocal * 0.80f }
+                .minByOrNull { it.focalLength }
         } catch (_: Exception) { null }
     }
 
