@@ -18,6 +18,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.camera.core.Camera
 import androidx.camera.core.CameraSelector
+import androidx.camera.camera2.interop.Camera2CameraInfo
 import androidx.camera.core.ImageCapture
 import androidx.camera.core.ImageCaptureException
 import androidx.camera.core.Preview
@@ -46,6 +47,9 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     private var captureUseCase: ImageCapture? = null
     private var previewUseCase: Preview? = null
     private var widePhysicalCameraId: String? = null
+    private lateinit var sourceLanguageLabel: TextView
+    private var detectedSourceLanguage: String? = null
+    private var lastSourceText: String = ""
     private var activeCamera: Camera? = null
     private var bitmap: Bitmap? = null
     private var translator: Translator? = null
@@ -79,6 +83,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         zoomWide = findViewById(R.id.zoomWideButton)
         zoomNormal = findViewById(R.id.zoomNormalButton)
         zoomTele = findViewById(R.id.zoomTeleButton)
+        sourceLanguageLabel = findViewById(R.id.sourceLanguageLabel)
         tts = TextToSpeech(this, this)
 
         findViewById<MaterialButton>(R.id.captureButton).setOnClickListener { capture() }
@@ -92,8 +97,8 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                 Toast.makeText(this, "Translation copied", Toast.LENGTH_SHORT).show()
             } else status("Translate some text first.")
         }
-        findViewById<MaterialButton>(R.id.speakButton).setOnClickListener { speakTranslation() }
-        findViewById<MaterialButton>(R.id.playButton).setOnClickListener { speakTranslation() }
+        findViewById<MaterialButton>(R.id.sourceSpeakButton).setOnClickListener { speakSourceText() }
+        findViewById<MaterialButton>(R.id.englishSpeakButton).setOnClickListener { speakTranslation() }
         findViewById<MaterialButton>(R.id.stopButton).setOnClickListener {
             tts?.stop()
             status("Audio playback stopped.")
@@ -125,26 +130,21 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     }
 
     private fun findUltraWidePhysicalCameraId(): String? {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) return null
         return try {
             val manager = getSystemService(CAMERA_SERVICE) as CameraManager
-            var bestId: String? = null
-            var bestFocal = Float.MAX_VALUE
-            for (logicalId in manager.cameraIdList) {
-                val logical = manager.getCameraCharacteristics(logicalId)
-                if (logical.get(CameraCharacteristics.LENS_FACING) != CameraCharacteristics.LENS_FACING_BACK) continue
-                val physicalIds = logical.physicalCameraIds
-                for (physicalId in physicalIds) {
-                    val physical = manager.getCameraCharacteristics(physicalId)
-                    if (physical.get(CameraCharacteristics.LENS_FACING) != CameraCharacteristics.LENS_FACING_BACK) continue
-                    val focal = physical.get(CameraCharacteristics.LENS_INFO_AVAILABLE_FOCAL_LENGTHS)?.minOrNull() ?: continue
-                    if (focal < bestFocal) {
-                        bestFocal = focal
-                        bestId = physicalId
-                    }
-                }
-            }
-            bestId
+            val backCameras = manager.cameraIdList.mapNotNull { id ->
+                val chars = manager.getCameraCharacteristics(id)
+                if (chars.get(CameraCharacteristics.LENS_FACING) != CameraCharacteristics.LENS_FACING_BACK) return@mapNotNull null
+                val focal = chars.get(CameraCharacteristics.LENS_INFO_AVAILABLE_FOCAL_LENGTHS)?.minOrNull() ?: return@mapNotNull null
+                Triple(id, focal, chars.get(CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES)?.contains(
+                    CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES_BACKWARD_COMPATIBLE
+                ) == true)
+            }.filter { it.third }
+            if (backCameras.size < 2) return null
+            val sorted = backCameras.sortedBy { it.second }
+            val widest = sorted.first()
+            val main = sorted.getOrNull(1) ?: return null
+            if (widest.second < main.second * 0.78f) widest.first else null
         } catch (_: Exception) { null }
     }
 
@@ -152,12 +152,16 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         val provider = ProcessCameraProvider.getInstance(this).get()
         provider.unbindAll()
         val previewBuilder = Preview.Builder().build().also { it.setSurfaceProvider(preview.surfaceProvider) }
-        val captureBuilder = ImageCapture.Builder()
-            .setCaptureMode(ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY).build()
+        val captureBuilder = ImageCapture.Builder().setCaptureMode(ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY).build()
         activeCamera = provider.bindToLifecycle(this, selector, previewBuilder, captureBuilder)
         previewUseCase = previewBuilder
         captureUseCase = captureBuilder
     }
+
+    private fun selectorForCameraId(cameraId: String): CameraSelector =
+        CameraSelector.Builder().addCameraFilter { infos ->
+            infos.filter { Camera2CameraInfo.from(it).cameraId == cameraId }
+        }.build()
 
     private fun switchToWideCamera() {
         val physicalId = widePhysicalCameraId
@@ -166,11 +170,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             return
         }
         try {
-            val selector = CameraSelector.Builder()
-                .requireLensFacing(CameraSelector.LENS_FACING_BACK)
-                .setPhysicalCameraId(physicalId)
-                .build()
-            bindCamera(selector)
+            bindCamera(selectorForCameraId(physicalId))
             zoomWide.isEnabled = true
             zoomWide.setBackgroundColor(ContextCompat.getColor(this, R.color.gold))
             zoomWide.setTextColor(ContextCompat.getColor(this, R.color.emerald_dark))
@@ -266,6 +266,9 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     private fun translate(image: Bitmap) {
         translated.text = "Reading text…"
         lastTranslation = ""
+        lastSourceText = ""
+        detectedSourceLanguage = null
+        sourceLanguageLabel.text = "🔎  Auto detect"
         status("Recognising complete text blocks…")
         TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
             .process(InputImage.fromBitmap(image, 0))
@@ -311,6 +314,9 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                     .map { blocks[it] }
                     .distinct()
                     .joinToString("\n\n")
+                detectedSourceLanguage = chosenLanguage
+                lastSourceText = sourceText
+                sourceLanguageLabel.text = if (chosenLanguage == "es") "🇪🇸  Spanish" else "🇵🇹  Portuguese"
 
                 translated.text = "Translating…"
                 translator?.close()
@@ -333,11 +339,28 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             .addOnFailureListener { status("Language detection failed: ${it.localizedMessage}") }
     }
 
+    private fun speakSourceText() {
+        if (lastSourceText.isBlank() || detectedSourceLanguage == null) {
+            status("Capture text first to hear the original language.")
+            return
+        }
+        val language = detectedSourceLanguage!!
+        val locale = if (language == "es") Locale("es", "ES") else Locale("pt", "PT")
+        val result = tts?.setLanguage(locale)
+        if (result == TextToSpeech.LANG_MISSING_DATA || result == TextToSpeech.LANG_NOT_SUPPORTED) {
+            status("A voice for this language is not installed on your phone.")
+            return
+        }
+        tts?.speak(lastSourceText, TextToSpeech.QUEUE_FLUSH, null, "source_translation")
+        status(if (language == "es") "Playing original Spanish text…" else "Playing original Portuguese text…")
+    }
+
     private fun speakTranslation() {
         if (lastTranslation.isBlank()) {
             status("Translate some text before playing audio.")
             return
         }
+        tts?.setLanguage(Locale.UK)
         tts?.speak(lastTranslation, TextToSpeech.QUEUE_FLUSH, null, "translation")
         status("Playing English translation…")
     }
