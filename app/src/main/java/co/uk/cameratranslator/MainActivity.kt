@@ -7,6 +7,7 @@ import android.app.AlertDialog
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import android.speech.RecognitionListener
+import android.hardware.camera2.CameraDevice
 import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CameraManager
 import android.content.pm.PackageManager
@@ -524,8 +525,54 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                 clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Camera diagnostics", report))
                 Toast.makeText(this, "Diagnostic report copied", Toast.LENGTH_SHORT).show()
             }
+            .setNeutralButton("Test hidden lens access") { _, _ -> testHiddenCameraAccess() }
             .setNegativeButton("Close", null)
             .show()
+    }
+
+    private fun testHiddenCameraAccess() {
+        val manager = getSystemService(CAMERA_SERVICE) as CameraManager
+        val results = mutableListOf<String>()
+        val ids = listOf("2", "3")
+        fun testNext(index: Int) {
+            if (index >= ids.size) {
+                AlertDialog.Builder(this).setTitle("Hidden camera access test")
+                    .setMessage(results.joinToString("\n\n")).setPositiveButton("OK", null).show()
+                return
+            }
+            val id = ids[index]
+            try {
+                manager.openCamera(id, object : CameraDevice.StateCallback() {
+                    override fun onOpened(camera: CameraDevice) {
+                        camera.close()
+                        results.add("Camera ID $id: OPEN SUCCEEDED; immediately closed.")
+                        testNext(index + 1)
+                    }
+                    override fun onDisconnected(camera: CameraDevice) {
+                        camera.close()
+                        results.add("Camera ID $id: disconnected during opening.")
+                        testNext(index + 1)
+                    }
+                    override fun onError(camera: CameraDevice, error: Int) {
+                        camera.close()
+                        results.add("Camera ID $id: OPEN FAILED (Camera2 error $error).")
+                        testNext(index + 1)
+                    }
+                }, ContextCompat.getMainExecutor(this))
+            } catch (e: Exception) {
+                results.add("Camera ID $id: OPEN FAILED (${e.javaClass.simpleName}: ${e.localizedMessage}).")
+                testNext(index + 1)
+            }
+        }
+        AlertDialog.Builder(this).setTitle("Testing hidden cameras")
+            .setMessage("IDs 2 and 3 will be opened one at a time and immediately closed if successful. The preview will briefly pause.")
+            .setPositiveButton("Start test") { _, _ ->
+                val future = ProcessCameraProvider.getInstance(this)
+                future.addListener({
+                    try { future.get().unbindAll() } catch (_: Exception) {}
+                    testNext(0)
+                }, ContextCompat.getMainExecutor(this))
+            }.setNegativeButton("Cancel", null).show()
     }
 
     private fun findUltraWidePhysicalCamera(camera: Camera?): WideLens? {
