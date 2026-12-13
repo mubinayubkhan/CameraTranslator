@@ -95,6 +95,15 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         showHome()
     }
 
+    private fun stopCameraAndReturnHome() {
+        tts?.stop()
+        val future = ProcessCameraProvider.getInstance(this)
+        future.addListener({
+            try { future.get().unbindAll() } catch (_: Exception) {}
+            showHome()
+        }, ContextCompat.getMainExecutor(this))
+    }
+
     private fun showHome() {
         speechRecognizer?.cancel()
         setContentView(R.layout.page_home)
@@ -133,7 +142,8 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         zoomNormal.setOnClickListener { switchToNormalCamera() }
         zoomTele.setOnClickListener { setZoom(2.0f) }
 
-        findViewById<TextView>(R.id.appTitleHomeButton).setOnClickListener { showHome() }
+        findViewById<View>(R.id.homeBackButton).setOnClickListener { stopCameraAndReturnHome() }
+        findViewById<TextView>(R.id.appTitleHomeButton).setOnClickListener { stopCameraAndReturnHome() }
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) startCamera()
         else permission.launch(Manifest.permission.CAMERA)
     }
