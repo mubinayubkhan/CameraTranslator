@@ -136,6 +136,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         }
         findViewById<MaterialButton>(R.id.sourceSpeakButton).setOnClickListener { speakSourceText() }
         findViewById<MaterialButton>(R.id.englishSpeakButton).setOnClickListener { speakTranslation() }
+        updateCameraTranslationLanguageLabel("en")
         findViewById<MaterialButton>(R.id.stopButton).setOnClickListener {
             tts?.stop()
             status("Audio playback stopped.")
@@ -337,6 +338,10 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                     ?.addOnSuccessListener { result ->
                         voiceTranslated = result
                         findViewById<TextView?>(R.id.voiceTranslatedText)?.text = result
+                        val targetFlag = when (to) { "es" -> "🇪🇸"; "pt" -> "🇵🇹"; else -> "🇬🇧" }
+                        val targetName = when (to) { "es" -> "Spanish"; "pt" -> "Portuguese"; else -> "English" }
+                        findViewById<TextView?>(R.id.voiceTranslationLabel)?.text = "$targetFlag  $targetName translation"
+                        findViewById<MaterialButton?>(R.id.voiceTranslatedSpeakButton)?.text = "$targetFlag  🔊  $targetName"
                         val targetName = if (to == "en") "English" else if (to == "es") "Spanish" else "Portuguese"
                         voiceStatus("$languageName → $targetName. Listening for the next speaker…")
                         scheduleVoiceRestart(850)
@@ -597,6 +602,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                 detectedSourceLanguage = chosenLanguage
                 lastSourceText = sourceText
                 sourceLanguageLabel.text = if (chosenLanguage == "es") "🇪🇸  Spanish" else "🇵🇹  Portuguese"
+                updateCameraTranslationLanguageLabel("en")
                 findViewById<MaterialButton>(R.id.sourceSpeakButton).text = if (chosenLanguage == "es") "🇪🇸 🔊" else "🇵🇹 🔊"
 
                 translated.text = "Translating…"
@@ -618,6 +624,13 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                     ?.addOnFailureListener { status("Model download failed. Connect to the internet: ${it.localizedMessage}") }
             }
             .addOnFailureListener { status("Language detection failed: ${it.localizedMessage}") }
+    }
+
+    private fun updateCameraTranslationLanguageLabel(language: String) {
+        val flag = when (language) { "es" -> "🇪🇸"; "pt" -> "🇵🇹"; else -> "🇬🇧" }
+        val name = when (language) { "es" -> "Spanish"; "pt" -> "Portuguese"; else -> "English" }
+        findViewById<TextView?>(R.id.translationLanguageLabel)?.text = "$flag  $name translation"
+        findViewById<MaterialButton?>(R.id.englishSpeakButton)?.text = "$flag 🔊"
     }
 
     private fun speakSourceText() {
