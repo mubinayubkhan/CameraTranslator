@@ -105,7 +105,9 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     }
 
     private fun showHome() {
-        speechRecognizer?.cancel()
+        stopVoiceSession()
+        speechRecognizer?.destroy()
+        speechRecognizer = null
         setContentView(R.layout.page_home)
         findViewById<MaterialButton>(R.id.openCameraButton).setOnClickListener { showCamera() }
         findViewById<MaterialButton>(R.id.openVoiceButton).setOnClickListener { showVoice() }
@@ -148,14 +150,17 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         else permission.launch(Manifest.permission.CAMERA)
     }
 
+    private var detectedTurnLanguage = "und"
+    private var voiceRecognitionIntent: Intent? = null
+
     private fun showVoice() {
         setContentView(R.layout.page_voice)
-        val sourceButton = findViewById<MaterialButton>(R.id.voiceSourceButton)
-        val targetButton = findViewById<MaterialButton>(R.id.voiceTargetButton)
-        val micButton = findViewById<MaterialButton>(R.id.voiceMicButton)
         updateVoiceLanguageLabels()
-        findViewById<MaterialButton>(R.id.voiceBackButton).setOnClickListener { speechRecognizer?.cancel(); showHome() }
-        sourceButton.setOnClickListener {
+        findViewById<MaterialButton>(R.id.voiceBackButton).setOnClickListener {
+            stopVoiceSession()
+            showHome()
+        }
+        findViewById<MaterialButton>(R.id.voiceSourceButton).setOnClickListener {
             voiceSourceLanguage = if (voiceSourceLanguage == "es") "pt" else "es"
             updateVoiceLanguageLabels()
         }
@@ -163,25 +168,19 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             voiceReverseDirection = !voiceReverseDirection
             updateVoiceLanguageLabels()
         }
-        micButton.setOnClickListener {
+        findViewById<MaterialButton>(R.id.voiceMicButton).setOnClickListener {
             if (continuousListening) {
-                continuousListening = false
-                voiceHandler.removeCallbacksAndMessages(null)
-                speechRecognizer?.cancel()
-                micButton.text = "🎙  Start conversation"
+                stopVoiceSession()
                 voiceStatus("Conversation paused.")
             } else if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
-                continuousListening = true
-                micButton.text = "■  End conversation"
-                startVoiceRecognition()
-            } else audioPermission.launch(Manifest.permission.RECORD_AUDIO)
+                startVoiceSession()
+            } else {
+                audioPermission.launch(Manifest.permission.RECORD_AUDIO)
+            }
         }
         findViewById<MaterialButton>(R.id.voiceStopButton).setOnClickListener {
-            continuousListening = false
-            voiceHandler.removeCallbacksAndMessages(null)
-            speechRecognizer?.cancel()
+            stopVoiceSession()
             tts?.stop()
-            findViewById<MaterialButton>(R.id.voiceMicButton).text = "🎙  Start conversation"
             voiceStatus("Conversation stopped.")
         }
         findViewById<MaterialButton>(R.id.voiceOriginalSpeakButton).setOnClickListener { speakVoiceOriginal() }
@@ -193,81 +192,184 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         val target = if (voiceReverseDirection) if (voiceSourceLanguage == "es") "🇪🇸  Spanish" else "🇵🇹  Portuguese" else "🇬🇧  English"
         findViewById<MaterialButton>(R.id.voiceSourceButton).text = source
         findViewById<MaterialButton>(R.id.voiceTargetButton).text = target
-        findViewById<MaterialButton>(R.id.voiceMicButton).text = if (voiceReverseDirection) "🎙  Speak English" else "🎙  Speak " + if (voiceSourceLanguage == "es") "Spanish" else "Portuguese"
+        findViewById<MaterialButton>(R.id.voiceMicButton).text =
+            if (continuousListening) "■  End conversation" else "🎙  Start conversation"
     }
 
-    private fun startVoiceRecognition() {
-        if (!continuousListening) return
+    private fun startVoiceSession() {
         if (!SpeechRecognizer.isRecognitionAvailable(this)) {
             voiceStatus("Speech recognition is not available on this device.")
             return
         }
-        try {
-            speechRecognizer?.destroy()
-            speechRecognizer = SpeechRecognizer.createSpeechRecognizer(this).also { recognizer ->
-                recognizer.setRecognitionListener(object : RecognitionListener {
-                    override fun onReadyForSpeech(params: Bundle?) { voiceStatus("Listening… speak now.") }
-                    override fun onBeginningOfSpeech() { voiceStatus("Hearing you…") }
-                    override fun onRmsChanged(rmsdB: Float) {}
-                    override fun onBufferReceived(buffer: ByteArray?) {}
-                    override fun onEndOfSpeech() { voiceStatus("Processing speech…") }
-                    override fun onError(error: Int) { voiceStatus("Couldn't recognise speech. Please try again.") }
-                    override fun onResults(results: Bundle?) {
-                        val spoken = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty()
-                        if (spoken.isBlank()) { if (continuousListening) voiceHandler.postDelayed({ startVoiceRecognition() }, 700); return }
-                        voiceOriginal = spoken
-                        findViewById<TextView>(R.id.voiceOriginalText).text = spoken
-                        translateVoice(spoken)
-                    }
-                    override fun onPartialResults(partialResults: Bundle?) {
-                        val partial = partialResults?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
-                        if (!partial.isNullOrBlank()) findViewById<TextView>(R.id.voiceOriginalText).text = partial
-                    }
-                    override fun onEvent(eventType: Int, params: Bundle?) {}
-                })
-            }
-            val sourceCode = if (voiceReverseDirection) "en-GB" else if (voiceSourceLanguage == "es") "es-ES" else "pt-PT"
-            val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-                putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                putExtra(RecognizerIntent.EXTRA_LANGUAGE, sourceCode)
-                putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, sourceCode)
-                putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
-                putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
-            }
-            speechRecognizer?.startListening(intent)
-            findViewById<MaterialButton>(R.id.voiceMicButton).text = "Listening…"
-        } catch (e: Exception) { voiceStatus("Could not start microphone: ${e.localizedMessage}") }
+        continuousListening = true
+        findViewById<MaterialButton>(R.id.voiceMicButton).text = "■  End conversation"
+        detectedTurnLanguage = "und"
+        createVoiceRecognizerIfNeeded()
+        startVoiceRecognition()
     }
 
-    private fun translateVoice(spoken: String) {
-        val from = if (voiceReverseDirection) "en" else voiceSourceLanguage
-        val to = if (voiceReverseDirection) voiceSourceLanguage else "en"
+    private fun stopVoiceSession() {
+        continuousListening = false
+        voiceHandler.removeCallbacksAndMessages(null)
+        try { speechRecognizer?.cancel() } catch (_: Exception) {}
+        findViewById<MaterialButton?>(R.id.voiceMicButton)?.text = "🎙  Start conversation"
+    }
+
+    private fun createVoiceRecognizerIfNeeded() {
+        if (speechRecognizer != null) return
+        speechRecognizer = SpeechRecognizer.createSpeechRecognizer(this).also { recognizer ->
+            recognizer.setRecognitionListener(object : RecognitionListener {
+                override fun onReadyForSpeech(params: Bundle?) {
+                    if (continuousListening) voiceStatus("Listening — speak in English, Spanish or Portuguese.")
+                }
+                override fun onBeginningOfSpeech() { voiceStatus("Hearing you…") }
+                override fun onRmsChanged(rmsdB: Float) {}
+                override fun onBufferReceived(buffer: ByteArray?) {}
+                override fun onEndOfSpeech() { voiceStatus("Processing speech…") }
+                override fun onError(error: Int) {
+                    if (continuousListening) {
+                        voiceStatus("Reconnecting microphone…")
+                        scheduleVoiceRestart(900)
+                    } else voiceStatus("Speech recognition stopped.")
+                }
+                override fun onResults(results: Bundle?) {
+                    val spoken = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty()
+                    if (spoken.isBlank()) {
+                        if (continuousListening) scheduleVoiceRestart(500)
+                        return
+                    }
+                    voiceOriginal = spoken
+                    findViewById<TextView>(R.id.voiceOriginalText)?.text = spoken
+                    identifyAndTranslateVoice(spoken)
+                }
+                override fun onPartialResults(partialResults: Bundle?) {
+                    val partial = partialResults?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
+                    if (!partial.isNullOrBlank()) findViewById<TextView?>(R.id.voiceOriginalText)?.text = partial
+                }
+                override fun onEvent(eventType: Int, params: Bundle?) {}
+                override fun onLanguageDetection(results: Bundle) {
+                    val tag = results.getString(SpeechRecognizer.DETECTED_LANGUAGE)?.substringBefore("-")?.lowercase()
+                    if (tag in listOf("en", "es", "pt")) detectedTurnLanguage = tag!!
+                }
+            })
+        }
+        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
+            putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
+            if (Build.VERSION.SDK_INT >= 34) {
+                putExtra(RecognizerIntent.EXTRA_ENABLE_LANGUAGE_DETECTION, true)
+                putExtra(RecognizerIntent.EXTRA_ENABLE_LANGUAGE_SWITCH, SpeechRecognizer.LANGUAGE_SWITCH_BALANCED)
+                putStringArrayListExtra(
+                    RecognizerIntent.EXTRA_LANGUAGE_SWITCH_ALLOWED_LANGUAGES,
+                    arrayListOf("en-GB", "en-US", "es-ES", "es-MX", "pt-PT", "pt-BR")
+                )
+                putStringArrayListExtra(
+                    RecognizerIntent.EXTRA_LANGUAGE_DETECTION_ALLOWED_LANGUAGES,
+                    arrayListOf("en-GB", "en-US", "es-ES", "es-MX", "pt-PT", "pt-BR")
+                )
+            }
+        }
+        voiceRecognitionIntent = intent
+    }
+
+    private fun startVoiceRecognition() {
+        if (!continuousListening) return
+        try {
+            createVoiceRecognizerIfNeeded()
+            speechRecognizer?.startListening(voiceRecognitionIntent)
+        } catch (e: Exception) {
+            voiceStatus("Couldn't restart listening: ${e.localizedMessage}")
+            scheduleVoiceRestart(1200)
+        }
+    }
+
+    private fun scheduleVoiceRestart(delayMs: Long) {
+        if (!continuousListening) return
+        voiceHandler.removeCallbacksAndMessages(null)
+        voiceHandler.postDelayed({
+            if (continuousListening && findViewById<View?>(R.id.voiceMicButton) != null) {
+                startVoiceRecognition()
+            }
+        }, delayMs)
+    }
+
+    private fun identifyAndTranslateVoice(spoken: String) {
+        val known = detectedTurnLanguage
+        if (known in listOf("en", "es", "pt")) {
+            translateDetectedTurn(spoken, known)
+            return
+        }
+        LanguageIdentification.getClient().identifyLanguage(spoken)
+            .addOnSuccessListener { language ->
+                val detected = if (language in listOf("en", "es", "pt")) language else "und"
+                translateDetectedTurn(spoken, detected)
+            }
+            .addOnFailureListener { translateDetectedTurn(spoken, "und") }
+    }
+
+    private fun translateDetectedTurn(spoken: String, detected: String) {
+        val from = when (detected) {
+            "en" -> "en"
+            "es" -> "es"
+            "pt" -> "pt"
+            else -> if (voiceReverseDirection) "en" else voiceSourceLanguage
+        }
+        val to = when (from) {
+            "en" -> voiceSourceLanguage
+            "es", "pt" -> "en"
+            else -> "en"
+        }
+        val languageName = when (from) {
+            "en" -> "English"
+            "es" -> "Spanish"
+            "pt" -> "Portuguese"
+            else -> "selected language"
+        }
+        voiceStatus("Detected $languageName — translating…")
         voiceTranslator?.close()
-        voiceTranslator = Translation.getClient(TranslatorOptions.Builder().setSourceLanguage(from).setTargetLanguage(to).build())
-        voiceStatus("Preparing translation…")
+        voiceTranslator = Translation.getClient(
+            TranslatorOptions.Builder().setSourceLanguage(from).setTargetLanguage(to).build()
+        )
         voiceTranslator?.downloadModelIfNeeded(DownloadConditions.Builder().build())
             ?.addOnSuccessListener {
                 voiceTranslator?.translate(spoken)
                     ?.addOnSuccessListener { result ->
                         voiceTranslated = result
-                        findViewById<TextView>(R.id.voiceTranslatedText).text = result
-                        voiceStatus(if (continuousListening) "Translation complete — listening for the next speaker…" else "Translation complete.")
-                        if (continuousListening) voiceHandler.postDelayed({ startVoiceRecognition() }, 700)
+                        findViewById<TextView?>(R.id.voiceTranslatedText)?.text = result
+                        val targetName = if (to == "en") "English" else if (to == "es") "Spanish" else "Portuguese"
+                        voiceStatus("$languageName → $targetName. Listening for the next speaker…")
+                        scheduleVoiceRestart(850)
                     }
-                    ?.addOnFailureListener { voiceStatus("Translation failed: ${it.localizedMessage}") }
+                    ?.addOnFailureListener {
+                        voiceStatus("Translation failed: ${it.localizedMessage}")
+                        scheduleVoiceRestart(1000)
+                    }
             }
-            ?.addOnFailureListener { voiceStatus("Could not download language model. Check your internet connection.") }
+            ?.addOnFailureListener {
+                voiceStatus("Language model download failed. Check your internet connection.")
+                scheduleVoiceRestart(1400)
+            }
     }
 
     private fun speakVoiceOriginal() {
         if (voiceOriginal.isBlank()) { voiceStatus("Speak first."); return }
-        val code = if (voiceReverseDirection) "en-GB" else if (voiceSourceLanguage == "es") "es-ES" else "pt-PT"
+        val code = when (detectedTurnLanguage) {
+            "en" -> "en-GB"
+            "pt" -> "pt-PT"
+            "es" -> "es-ES"
+            else -> if (voiceReverseDirection) "en-GB" else if (voiceSourceLanguage == "es") "es-ES" else "pt-PT"
+        }
         speakText(voiceOriginal, Locale.forLanguageTag(code))
     }
 
     private fun speakVoiceTranslation() {
         if (voiceTranslated.isBlank()) { voiceStatus("Translate a phrase first."); return }
-        val code = if (voiceReverseDirection) if (voiceSourceLanguage == "es") "es-ES" else "pt-PT" else "en-GB"
+        val code = when (detectedTurnLanguage) {
+            "en" -> if (voiceSourceLanguage == "es") "es-ES" else "pt-PT"
+            "pt", "es" -> "en-GB"
+            else -> if (voiceReverseDirection) if (voiceSourceLanguage == "es") "es-ES" else "pt-PT" else "en-GB"
+        }
         speakText(voiceTranslated, Locale.forLanguageTag(code))
     }
 
@@ -281,8 +383,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     }
 
     private fun voiceStatus(message: String) {
-        val status = findViewById<TextView?>(R.id.voiceStatusText)
-        status?.text = message
+        findViewById<TextView?>(R.id.voiceStatusText)?.text = message
     }
 
     private fun startCamera() {
@@ -564,9 +665,9 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         tts?.stop()
         translator?.close()
         voiceTranslator?.close()
-        continuousListening = false
-        voiceHandler.removeCallbacksAndMessages(null)
+        stopVoiceSession()
         speechRecognizer?.destroy()
+        speechRecognizer = null
         tts?.shutdown()
         super.onDestroy()
     }
