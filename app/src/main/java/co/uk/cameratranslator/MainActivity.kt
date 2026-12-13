@@ -260,6 +260,10 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         preview.visibility = View.VISIBLE
         translated.text = "Your translation will appear here."
         lastTranslation = ""
+        lastSourceText = ""
+        detectedSourceLanguage = null
+        sourceLanguageLabel.text = "🔎  Auto detect"
+        findViewById<MaterialButton>(R.id.sourceSpeakButton).text = "🔊"
         status("Ready for another photo.")
     }
 
@@ -269,6 +273,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         lastSourceText = ""
         detectedSourceLanguage = null
         sourceLanguageLabel.text = "🔎  Auto detect"
+        findViewById<MaterialButton>(R.id.sourceSpeakButton).text = "🔊"
         status("Recognising complete text blocks…")
         TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
             .process(InputImage.fromBitmap(image, 0))
@@ -317,6 +322,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                 detectedSourceLanguage = chosenLanguage
                 lastSourceText = sourceText
                 sourceLanguageLabel.text = if (chosenLanguage == "es") "🇪🇸  Spanish" else "🇵🇹  Portuguese"
+                findViewById<MaterialButton>(R.id.sourceSpeakButton).text = if (chosenLanguage == "es") "🇪🇸 🔊" else "🇵🇹 🔊"
 
                 translated.text = "Translating…"
                 translator?.close()
