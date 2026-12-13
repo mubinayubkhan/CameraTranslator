@@ -193,40 +193,68 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     private fun translate(image: Bitmap) {
         translated.text = "Reading text…"
         lastTranslation = ""
-        status("Recognising text…")
+        status("Recognising individual text lines…")
         TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
             .process(InputImage.fromBitmap(image, 0))
             .addOnSuccessListener { result ->
-                val text = result.text.trim()
-                if (text.isEmpty()) {
-                    translated.text = "No readable text found. Try moving closer and keeping the text in focus."
-                    status("No text detected.")
-                } else detectLanguage(text)
+                // Work line-by-line rather than identifying the language of the whole image.
+                // This prevents bilingual signs/screens from mixing English with Portuguese/Spanish.
+                val lines = result.textBlocks
+                    .flatMap { block -> block.lines.map { it.text.trim() } }
+                    .filter { line ->
+                        val letters = line.count { it.isLetter() }
+                        val hasTimeCode = Regex(".*\\d{1,2}:\\d{2}.*").matches(line)
+                        line.length >= 3 && letters >= 3 &&
+                            letters.toFloat() / line.length.toFloat() >= 0.55f &&
+                            !hasTimeCode
+                    }
+                    .distinctBy { it.lowercase(Locale.ROOT) }
+
+                if (lines.isEmpty()) {
+                    translated.text = "No clear text found. Try filling more of the frame with the words."
+                    status("No readable text detected.")
+                    return@addOnSuccessListener
+                }
+                identifyLines(lines)
             }
             .addOnFailureListener { status("Text recognition failed: ${it.localizedMessage}") }
     }
 
-    private fun detectLanguage(source: String) {
-        status("Detecting language…")
-        LanguageIdentification.getClient().identifyLanguage(source)
-            .addOnSuccessListener { language ->
-                if (language != "pt" && language != "es") {
-                    translated.text = "Detected language: $language. This version supports Portuguese and Spanish."
-                    status("Please capture Portuguese or Spanish text.")
+    private fun identifyLines(lines: List<String>) {
+        status("Checking each line for Portuguese or Spanish…")
+        val languageTasks = lines.map { line ->
+            LanguageIdentification.getClient().identifyLanguage(line)
+        }
+        com.google.android.gms.tasks.Tasks.whenAllSuccess<String>(languageTasks)
+            .addOnSuccessListener { languages ->
+                val supported = lines.indices
+                    .filter { languages[it] == "pt" || languages[it] == "es" }
+                if (supported.isEmpty()) {
+                    translated.text = "I couldn't find a clear Portuguese or Spanish line. Try framing just the foreign-language text."
+                    status("English text and screen information were ignored.")
                     return@addOnSuccessListener
                 }
+
+                // Prefer the most frequently detected supported language, ignoring English UI/text.
+                val chosenLanguage = supported.groupingBy { languages[it] }.eachCount().maxByOrNull { it.value }?.key ?: "es"
+                val sourceLines = supported.filter { languages[it] == chosenLanguage }
+                    .map { lines[it] }
+                    .distinct()
+                val sourceText = sourceLines.joinToString("\n")
+
+                translated.text = "Translating $chosenLanguage text…"
                 translator?.close()
                 translator = Translation.getClient(
-                    TranslatorOptions.Builder().setSourceLanguage(language).setTargetLanguage("en").build()
+                    TranslatorOptions.Builder().setSourceLanguage(chosenLanguage).setTargetLanguage("en").build()
                 )
-                status("Checking translation model…")
+                status("Preparing translation model…")
                 translator?.downloadModelIfNeeded(DownloadConditions.Builder().build())
                     ?.addOnSuccessListener {
-                        translator?.translate(source)
-                            ?.addOnSuccessListener {
-                                lastTranslation = it
-                                translated.text = it
-                                status("Translation complete.")
+                        translator?.translate(sourceText)
+                            ?.addOnSuccessListener { output ->
+                                lastTranslation = output.trim()
+                                translated.text = lastTranslation
+                                status("Translated only the detected Portuguese/Spanish text.")
                             }
                             ?.addOnFailureListener { status("Translation failed: ${it.localizedMessage}") }
                     }
