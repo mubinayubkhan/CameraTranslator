@@ -339,10 +339,9 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                         voiceTranslated = result
                         findViewById<TextView?>(R.id.voiceTranslatedText)?.text = result
                         val targetFlag = when (to) { "es" -> "🇪🇸"; "pt" -> "🇵🇹"; else -> "🇬🇧" }
-                        val targetName = when (to) { "es" -> "Spanish"; "pt" -> "Portuguese"; else -> "English" }
-                        findViewById<TextView?>(R.id.voiceTranslationLabel)?.text = "$targetFlag  $targetName translation"
-                        findViewById<MaterialButton?>(R.id.voiceTranslatedSpeakButton)?.text = "$targetFlag  🔊  $targetName"
-                        val targetName = if (to == "en") "English" else if (to == "es") "Spanish" else "Portuguese"
+                        val translatedLanguageName = when (to) { "es" -> "Spanish"; "pt" -> "Portuguese"; else -> "English" }
+                        findViewById<TextView?>(R.id.voiceTranslationLabel)?.text = "$targetFlag  $translatedLanguageName translation"
+                        findViewById<MaterialButton?>(R.id.voiceTranslatedSpeakButton)?.text = "$targetFlag  🔊  $translatedLanguageName"
                         voiceStatus("$languageName → $targetName. Listening for the next speaker…")
                         scheduleVoiceRestart(850)
                     }
