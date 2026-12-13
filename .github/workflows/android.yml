@@ -20,10 +20,10 @@ jobs:
       - name: Build debug APK
         run: gradle --no-daemon assembleDebug
       - name: Name versioned APK
-        run: cp app/build/outputs/apk/debug/app-debug.apk CameraTranslator-v1.1.3.apk
+        run: cp app/build/outputs/apk/debug/app-debug.apk CameraTranslator-v1.1.4.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: CameraTranslator-v1.1.3
-          path: CameraTranslator-v1.1.3.apk
+          name: CameraTranslator-v1.1.4
+          path: CameraTranslator-v1.1.4.apk
           if-no-files-found: error
           retention-days: 14
