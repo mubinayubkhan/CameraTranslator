@@ -1,0 +1,81 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+ xmlns:app="http://schemas.android.com/apk/res-auto"
+ android:layout_width="match_parent" android:layout_height="match_parent"
+ android:orientation="vertical" android:padding="14dp" android:background="@color/emerald_dark">
+ <LinearLayout android:layout_width="match_parent" android:layout_height="52dp" android:gravity="center_vertical">
+  <com.google.android.material.button.MaterialButton android:id="@+id/voiceBackButton"
+   android:layout_width="48dp" android:layout_height="48dp" android:text="‹" android:textSize="30sp"
+   android:textColor="@color/ivory" app:backgroundTint="@color/emerald"/>
+  <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+   android:text="Voice Translate" android:textColor="@color/ivory" android:textSize="21sp"
+   android:textStyle="bold" android:gravity="center"/>
+  <ImageView android:layout_width="42dp" android:layout_height="42dp"
+   android:src="@drawable/ic_camera_translator" android:contentDescription="App icon"/>
+ </LinearLayout>
+ <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+  android:orientation="horizontal" android:gravity="center" android:layout_marginTop="12dp">
+  <com.google.android.material.button.MaterialButton android:id="@+id/voiceSourceButton"
+   android:layout_width="0dp" android:layout_height="50dp" android:layout_weight="1"
+   android:text="🇪🇸 Spanish" android:textAllCaps="false" android:textColor="@color/ivory"
+   app:backgroundTint="#075640"/>
+  <com.google.android.material.button.MaterialButton android:id="@+id/voiceSwapButton"
+   android:layout_width="54dp" android:layout_height="50dp" android:text="⇄"
+   android:textSize="24sp" android:textColor="@color/gold" app:backgroundTint="#073B30"/>
+  <com.google.android.material.button.MaterialButton android:id="@+id/voiceTargetButton"
+   android:layout_width="0dp" android:layout_height="50dp" android:layout_weight="1"
+   android:text="🇬🇧 English" android:textAllCaps="false" android:textColor="@color/ivory"
+   app:backgroundTint="#075640"/>
+ </LinearLayout>
+ <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+  android:text="TWO-WAY CONVERSATION" android:textColor="@color/gold" android:textSize="11sp"
+  android:gravity="center" android:letterSpacing="0.12" android:layout_marginTop="18dp"/>
+ <com.google.android.material.card.MaterialCardView android:layout_width="match_parent"
+  android:layout_height="0dp" android:layout_weight="1" android:layout_marginTop="10dp"
+  app:cardBackgroundColor="#064638" app:cardCornerRadius="20dp"
+  app:strokeColor="#28735F" app:strokeWidth="1dp">
+  <ScrollView android:layout_width="match_parent" android:layout_height="match_parent">
+   <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+    android:orientation="vertical" android:padding="16dp">
+    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+     android:text="ORIGINAL SPEECH" android:textColor="#B8D1C6" android:textSize="11sp"/>
+    <TextView android:id="@+id/voiceOriginalText" android:layout_width="match_parent"
+     android:layout_height="wrap_content" android:text="Your spoken words will appear here."
+     android:textColor="@color/ivory" android:textSize="20sp" android:paddingTop="8dp"/>
+    <View android:layout_width="match_parent" android:layout_height="1dp"
+     android:background="#28735F" android:layout_marginVertical="16dp"/>
+    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+     android:text="TRANSLATION" android:textColor="#B8D1C6" android:textSize="11sp"/>
+    <TextView android:id="@+id/voiceTranslatedText" android:layout_width="match_parent"
+     android:layout_height="wrap_content" android:text="Translation will appear here."
+     android:textColor="@color/ivory" android:textSize="23sp" android:textStyle="bold"
+     android:paddingTop="8dp"/>
+    <TextView android:id="@+id/voiceStatusText" android:layout_width="match_parent"
+     android:layout_height="wrap_content" android:text="Tap the microphone and speak."
+     android:textColor="#B8D1C6" android:textSize="12sp" android:paddingTop="18dp"/>
+   </LinearLayout>
+  </ScrollView>
+ </com.google.android.material.card.MaterialCardView>
+ <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+  android:gravity="center" android:orientation="horizontal" android:layout_marginTop="14dp">
+  <com.google.android.material.button.MaterialButton android:id="@+id/voiceOriginalSpeakButton"
+   android:layout_width="0dp" android:layout_height="48dp" android:layout_weight="1"
+   android:text="🔊 Original" android:textAllCaps="false" android:textColor="@color/ivory"
+   app:backgroundTint="#075640"/>
+  <com.google.android.material.button.MaterialButton android:id="@+id/voiceStopButton"
+   android:layout_width="56dp" android:layout_height="48dp" android:layout_marginHorizontal="6dp"
+   android:text="■" android:textSize="20sp" android:textColor="@color/gold" app:backgroundTint="#073B30"/>
+  <com.google.android.material.button.MaterialButton android:id="@+id/voiceTranslatedSpeakButton"
+   android:layout_width="0dp" android:layout_height="48dp" android:layout_weight="1"
+   android:text="🇬🇧 🔊 English" android:textAllCaps="false" android:textColor="@color/ivory"
+   app:backgroundTint="#075640"/>
+ </LinearLayout>
+ <com.google.android.material.button.MaterialButton android:id="@+id/voiceMicButton"
+  android:layout_width="match_parent" android:layout_height="76dp" android:layout_marginTop="12dp"
+  android:text="🎙  Tap to speak" android:textAllCaps="false" android:textSize="21sp"
+  android:textStyle="bold" android:textColor="@color/emerald_dark" app:backgroundTint="@color/gold"/>
+ <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+  android:text="Internet may be required for speech recognition. Translation models download when first used."
+  android:textColor="#AFC9BD" android:textSize="10sp" android:gravity="center"
+  android:paddingTop="8dp"/>
+</LinearLayout>
