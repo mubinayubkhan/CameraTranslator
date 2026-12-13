@@ -2,6 +2,8 @@ package co.uk.cameratranslator
 
 import android.Manifest
 import android.content.ContentValues
+import android.hardware.camera2.CameraCharacteristics
+import android.hardware.camera2.CameraManager
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.os.Build
@@ -42,6 +44,8 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     private lateinit var zoomNormal: MaterialButton
     private lateinit var zoomTele: MaterialButton
     private var captureUseCase: ImageCapture? = null
+    private var previewUseCase: Preview? = null
+    private var widePhysicalCameraId: String? = null
     private var activeCamera: Camera? = null
     private var bitmap: Bitmap? = null
     private var translator: Translator? = null
@@ -94,8 +98,8 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             tts?.stop()
             status("Audio playback stopped.")
         }
-        zoomWide.setOnClickListener { setZoom(0.6f) }
-        zoomNormal.setOnClickListener { setZoom(1.0f) }
+        zoomWide.setOnClickListener { switchToWideCamera() }
+        zoomNormal.setOnClickListener { switchToNormalCamera() }
         zoomTele.setOnClickListener { setZoom(2.0f) }
 
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) startCamera()
@@ -106,20 +110,89 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         val future = ProcessCameraProvider.getInstance(this)
         future.addListener({
             val provider = future.get()
-            val previewUseCase = Preview.Builder().build().also { it.setSurfaceProvider(preview.surfaceProvider) }
+            previewUseCase = Preview.Builder().build().also { it.setSurfaceProvider(preview.surfaceProvider) }
             captureUseCase = ImageCapture.Builder().setCaptureMode(ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY).build()
             try {
-                provider.unbindAll()
-                activeCamera = provider.bindToLifecycle(this, CameraSelector.DEFAULT_BACK_CAMERA, previewUseCase, captureUseCase)
-                val state = activeCamera?.cameraInfo?.zoomState?.value
-                zoomWide.isEnabled = state != null && state.minZoomRatio <= 0.6f
-                zoomTele.isEnabled = state != null && state.maxZoomRatio >= 2.0f
-                if (!zoomWide.isEnabled) zoomWide.text = "0.6×\nUnavailable"
-                if (!zoomTele.isEnabled) zoomTele.text = "2.0×\nUnavailable"
-                status("Ready. Point the camera at Spanish or Portuguese text.")
+                widePhysicalCameraId = findUltraWidePhysicalCameraId()
+                bindCamera(CameraSelector.DEFAULT_BACK_CAMERA)
+                zoomWide.isEnabled = widePhysicalCameraId != null
+                zoomWide.text = if (widePhysicalCameraId != null) "0.6×\nWide" else "0.6×\nUnavailable"
+                zoomTele.isEnabled = activeCamera?.cameraInfo?.zoomState?.value?.maxZoomRatio?.let { it >= 2f } ?: false
+                status(if (widePhysicalCameraId != null) "Ultra-wide lens detected." else "This camera does not expose a separate ultra-wide lens to CameraX.")
                 setZoom(1.0f)
             } catch (e: Exception) { status("Camera error: ${e.localizedMessage}") }
         }, ContextCompat.getMainExecutor(this))
+    }
+
+    private fun findUltraWidePhysicalCameraId(): String? {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) return null
+        return try {
+            val manager = getSystemService(CAMERA_SERVICE) as CameraManager
+            var bestId: String? = null
+            var bestFocal = Float.MAX_VALUE
+            for (logicalId in manager.cameraIdList) {
+                val logical = manager.getCameraCharacteristics(logicalId)
+                if (logical.get(CameraCharacteristics.LENS_FACING) != CameraCharacteristics.LENS_FACING_BACK) continue
+                val physicalIds = logical.physicalCameraIds
+                for (physicalId in physicalIds) {
+                    val physical = manager.getCameraCharacteristics(physicalId)
+                    if (physical.get(CameraCharacteristics.LENS_FACING) != CameraCharacteristics.LENS_FACING_BACK) continue
+                    val focal = physical.get(CameraCharacteristics.LENS_INFO_AVAILABLE_FOCAL_LENGTHS)?.minOrNull() ?: continue
+                    if (focal < bestFocal) {
+                        bestFocal = focal
+                        bestId = physicalId
+                    }
+                }
+            }
+            bestId
+        } catch (_: Exception) { null }
+    }
+
+    private fun bindCamera(selector: CameraSelector) {
+        val provider = ProcessCameraProvider.getInstance(this).get()
+        provider.unbindAll()
+        val previewBuilder = Preview.Builder().build().also { it.setSurfaceProvider(preview.surfaceProvider) }
+        val captureBuilder = ImageCapture.Builder()
+            .setCaptureMode(ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY).build()
+        activeCamera = provider.bindToLifecycle(this, selector, previewBuilder, captureBuilder)
+        previewUseCase = previewBuilder
+        captureUseCase = captureBuilder
+    }
+
+    private fun switchToWideCamera() {
+        val physicalId = widePhysicalCameraId
+        if (physicalId == null) {
+            status("The ultra-wide camera is not exposed by this phone's camera service.")
+            return
+        }
+        try {
+            val selector = CameraSelector.Builder()
+                .requireLensFacing(CameraSelector.LENS_FACING_BACK)
+                .setPhysicalCameraId(physicalId)
+                .build()
+            bindCamera(selector)
+            zoomWide.isEnabled = true
+            zoomWide.setBackgroundColor(ContextCompat.getColor(this, R.color.gold))
+            zoomWide.setTextColor(ContextCompat.getColor(this, R.color.emerald_dark))
+            zoomNormal.setBackgroundColor(ContextCompat.getColor(this, R.color.emerald))
+            zoomNormal.setTextColor(ContextCompat.getColor(this, R.color.ivory))
+            status("Ultra-wide camera selected.")
+        } catch (e: Exception) {
+            zoomWide.isEnabled = false
+            status("The phone reported an ultra-wide lens, but CameraX could not open it: ${e.localizedMessage}")
+        }
+    }
+
+    private fun switchToNormalCamera() {
+        try {
+            bindCamera(CameraSelector.DEFAULT_BACK_CAMERA)
+            zoomWide.setBackgroundColor(ContextCompat.getColor(this, R.color.emerald))
+            zoomWide.setTextColor(ContextCompat.getColor(this, R.color.ivory))
+            zoomNormal.setBackgroundColor(ContextCompat.getColor(this, R.color.gold))
+            zoomNormal.setTextColor(ContextCompat.getColor(this, R.color.emerald_dark))
+            setZoom(1.0f)
+            status("Main rear camera selected.")
+        } catch (e: Exception) { status("Could not switch to the main camera: ${e.localizedMessage}") }
     }
 
     private fun setZoom(requested: Float) {
@@ -193,56 +266,53 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     private fun translate(image: Bitmap) {
         translated.text = "Reading text…"
         lastTranslation = ""
-        status("Recognising individual text lines…")
+        status("Recognising complete text blocks…")
         TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
             .process(InputImage.fromBitmap(image, 0))
             .addOnSuccessListener { result ->
-                // Work line-by-line rather than identifying the language of the whole image.
-                // This prevents bilingual signs/screens from mixing English with Portuguese/Spanish.
-                val lines = result.textBlocks
-                    .flatMap { block -> block.lines.map { it.text.trim() } }
-                    .filter { line ->
-                        val letters = line.count { it.isLetter() }
-                        val hasTimeCode = Regex(".*\\d{1,2}:\\d{2}.*").matches(line)
-                        line.length >= 3 && letters >= 3 &&
-                            letters.toFloat() / line.length.toFloat() >= 0.55f &&
-                            !hasTimeCode
-                    }
-                    .distinctBy { it.lowercase(Locale.ROOT) }
+                // Keep the recognizer's text blocks intact so adjacent lines in one sentence
+                // are language-identified together (e.g. "Eu gostaria de uma" + "pizza, por favor.").
+                val blocks = result.textBlocks.map { block ->
+                    block.lines.joinToString("\n") { it.text.trim() }.trim()
+                }.filter { block ->
+                    val letters = block.count { it.isLetter() }
+                    block.length >= 4 && letters >= 4 &&
+                        letters.toFloat() / block.length.toFloat() >= 0.45f
+                }.distinctBy { it.lowercase(Locale.ROOT) }
 
-                if (lines.isEmpty()) {
+                if (blocks.isEmpty()) {
                     translated.text = "No clear text found. Try filling more of the frame with the words."
                     status("No readable text detected.")
                     return@addOnSuccessListener
                 }
-                identifyLines(lines)
+                identifyBlocks(blocks)
             }
             .addOnFailureListener { status("Text recognition failed: ${it.localizedMessage}") }
     }
 
-    private fun identifyLines(lines: List<String>) {
-        status("Checking each line for Portuguese or Spanish…")
-        val languageTasks = lines.map { line ->
-            LanguageIdentification.getClient().identifyLanguage(line)
+    private fun identifyBlocks(blocks: List<String>) {
+        status("Identifying each complete text block…")
+        val languageTasks = blocks.map { block ->
+            LanguageIdentification.getClient().identifyLanguage(block)
         }
         com.google.android.gms.tasks.Tasks.whenAllSuccess<String>(languageTasks)
             .addOnSuccessListener { languages ->
-                val supported = lines.indices
-                    .filter { languages[it] == "pt" || languages[it] == "es" }
+                val supported = blocks.indices.filter { languages[it] == "pt" || languages[it] == "es" }
                 if (supported.isEmpty()) {
-                    translated.text = "I couldn't find a clear Portuguese or Spanish line. Try framing just the foreign-language text."
-                    status("English text and screen information were ignored.")
+                    translated.text = "I couldn't identify Portuguese or Spanish text. Try framing the sentence more closely."
+                    status("No supported-language text block detected.")
                     return@addOnSuccessListener
                 }
 
-                // Prefer the most frequently detected supported language, ignoring English UI/text.
-                val chosenLanguage = supported.groupingBy { languages[it] }.eachCount().maxByOrNull { it.value }?.key ?: "es"
-                val sourceLines = supported.filter { languages[it] == chosenLanguage }
-                    .map { lines[it] }
+                val chosenLanguage = supported.groupingBy { languages[it] }
+                    .eachCount().maxByOrNull { it.value }?.key ?: "pt"
+                val sourceText = supported
+                    .filter { languages[it] == chosenLanguage }
+                    .map { blocks[it] }
                     .distinct()
-                val sourceText = sourceLines.joinToString("\n")
+                    .joinToString("\n\n")
 
-                translated.text = "Translating $chosenLanguage text…"
+                translated.text = "Translating…"
                 translator?.close()
                 translator = Translation.getClient(
                     TranslatorOptions.Builder().setSourceLanguage(chosenLanguage).setTargetLanguage("en").build()
@@ -254,7 +324,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                             ?.addOnSuccessListener { output ->
                                 lastTranslation = output.trim()
                                 translated.text = lastTranslation
-                                status("Translated only the detected Portuguese/Spanish text.")
+                                status("Translated complete Portuguese/Spanish text blocks.")
                             }
                             ?.addOnFailureListener { status("Translation failed: ${it.localizedMessage}") }
                     }
