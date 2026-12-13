@@ -65,6 +65,8 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     private var voiceReverseDirection = false
     private var voiceOriginal = ""
     private var voiceTranslated = ""
+    private var continuousListening = false
+    private val voiceHandler = android.os.Handler(android.os.Looper.getMainLooper())
 
     private val permission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) startCamera() else status("Camera permission is required.")
@@ -152,13 +154,25 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             updateVoiceLanguageLabels()
         }
         micButton.setOnClickListener {
-            if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) startVoiceRecognition()
-            else audioPermission.launch(Manifest.permission.RECORD_AUDIO)
+            if (continuousListening) {
+                continuousListening = false
+                voiceHandler.removeCallbacksAndMessages(null)
+                speechRecognizer?.cancel()
+                micButton.text = "🎙  Start conversation"
+                voiceStatus("Conversation paused.")
+            } else if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+                continuousListening = true
+                micButton.text = "■  End conversation"
+                startVoiceRecognition()
+            } else audioPermission.launch(Manifest.permission.RECORD_AUDIO)
         }
         findViewById<MaterialButton>(R.id.voiceStopButton).setOnClickListener {
+            continuousListening = false
+            voiceHandler.removeCallbacksAndMessages(null)
             speechRecognizer?.cancel()
             tts?.stop()
-            voiceStatus("Stopped.")
+            findViewById<MaterialButton>(R.id.voiceMicButton).text = "🎙  Start conversation"
+            voiceStatus("Conversation stopped.")
         }
         findViewById<MaterialButton>(R.id.voiceOriginalSpeakButton).setOnClickListener { speakVoiceOriginal() }
         findViewById<MaterialButton>(R.id.voiceTranslatedSpeakButton).setOnClickListener { speakVoiceTranslation() }
@@ -173,6 +187,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     }
 
     private fun startVoiceRecognition() {
+        if (!continuousListening) return
         if (!SpeechRecognizer.isRecognitionAvailable(this)) {
             voiceStatus("Speech recognition is not available on this device.")
             return
@@ -189,7 +204,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                     override fun onError(error: Int) { voiceStatus("Couldn't recognise speech. Please try again.") }
                     override fun onResults(results: Bundle?) {
                         val spoken = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty()
-                        if (spoken.isBlank()) { voiceStatus("No speech detected. Try again."); return }
+                        if (spoken.isBlank()) { if (continuousListening) voiceHandler.postDelayed({ startVoiceRecognition() }, 700); return }
                         voiceOriginal = spoken
                         findViewById<TextView>(R.id.voiceOriginalText).text = spoken
                         translateVoice(spoken)
@@ -226,7 +241,8 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                     ?.addOnSuccessListener { result ->
                         voiceTranslated = result
                         findViewById<TextView>(R.id.voiceTranslatedText).text = result
-                        voiceStatus("Translation complete. Tap the speaker buttons to listen.")
+                        voiceStatus(if (continuousListening) "Translation complete — listening for the next speaker…" else "Translation complete.")
+                        if (continuousListening) voiceHandler.postDelayed({ startVoiceRecognition() }, 700)
                     }
                     ?.addOnFailureListener { voiceStatus("Translation failed: ${it.localizedMessage}") }
             }
@@ -538,6 +554,8 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         tts?.stop()
         translator?.close()
         voiceTranslator?.close()
+        continuousListening = false
+        voiceHandler.removeCallbacksAndMessages(null)
         speechRecognizer?.destroy()
         tts?.shutdown()
         super.onDestroy()
