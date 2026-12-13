@@ -45,7 +45,7 @@
     <View android:layout_width="match_parent" android:layout_height="1dp"
      android:background="#28735F" android:layout_marginVertical="16dp"/>
     <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
-     android:text="TRANSLATION" android:textColor="#B8D1C6" android:textSize="11sp"/>
+     android:id="@+id/voiceTranslationLabel" android:text="🇬🇧  English translation" android:textColor="#B8D1C6" android:textSize="11sp"/>
     <TextView android:id="@+id/voiceTranslatedText" android:layout_width="match_parent"
      android:layout_height="wrap_content" android:text="Translation will appear here."
      android:textColor="@color/ivory" android:textSize="23sp" android:textStyle="bold"
