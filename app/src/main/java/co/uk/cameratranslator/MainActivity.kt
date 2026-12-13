@@ -38,14 +38,15 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     private lateinit var capturedView: ImageView
     private lateinit var translated: TextView
     private lateinit var statusView: TextView
-    private lateinit var lensButton: MaterialButton
+    private lateinit var zoomWide: MaterialButton
+    private lateinit var zoomNormal: MaterialButton
+    private lateinit var zoomTele: MaterialButton
     private var captureUseCase: ImageCapture? = null
     private var activeCamera: Camera? = null
     private var bitmap: Bitmap? = null
     private var translator: Translator? = null
     private var tts: TextToSpeech? = null
-    private var wideAngle = false
-    private var wideAngleAvailable = false
+    private var lastTranslation: String = ""
 
     private val permission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) startCamera() else status("Camera permission is required.")
@@ -71,7 +72,9 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         capturedView = findViewById(R.id.capturedImage)
         translated = findViewById(R.id.translationText)
         statusView = findViewById(R.id.statusText)
-        lensButton = findViewById(R.id.lensButton)
+        zoomWide = findViewById(R.id.zoomWideButton)
+        zoomNormal = findViewById(R.id.zoomNormalButton)
+        zoomTele = findViewById(R.id.zoomTeleButton)
         tts = TextToSpeech(this, this)
 
         findViewById<MaterialButton>(R.id.captureButton).setOnClickListener { capture() }
@@ -79,24 +82,21 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         findViewById<MaterialButton>(R.id.saveButton).setOnClickListener { saveOriginal() }
         findViewById<MaterialButton>(R.id.retakeButton).setOnClickListener { retake() }
         findViewById<MaterialButton>(R.id.copyButton).setOnClickListener {
-            val value = translated.text.toString()
-            if (value.isNotBlank() && value != "Your translation will appear here.") {
+            if (lastTranslation.isNotBlank()) {
                 val clipboard = getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager
-                clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Translation", value))
+                clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Translation", lastTranslation))
                 Toast.makeText(this, "Translation copied", Toast.LENGTH_SHORT).show()
-            }
+            } else status("Translate some text first.")
         }
-        findViewById<MaterialButton>(R.id.speakButton).setOnClickListener {
-            val value = translated.text.toString()
-            if (value.isNotBlank() && value != "Your translation will appear here.") {
-                tts?.speak(value, TextToSpeech.QUEUE_FLUSH, null, "translation")
-            }
-        }
+        findViewById<MaterialButton>(R.id.speakButton).setOnClickListener { speakTranslation() }
+        findViewById<MaterialButton>(R.id.playButton).setOnClickListener { speakTranslation() }
         findViewById<MaterialButton>(R.id.stopButton).setOnClickListener {
             tts?.stop()
             status("Audio playback stopped.")
         }
-        lensButton.setOnClickListener { toggleWideAngle() }
+        zoomWide.setOnClickListener { setZoom(0.6f) }
+        zoomNormal.setOnClickListener { setZoom(1.0f) }
+        zoomTele.setOnClickListener { setZoom(2.0f) }
 
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) startCamera()
         else permission.launch(Manifest.permission.CAMERA)
@@ -111,32 +111,41 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             try {
                 provider.unbindAll()
                 activeCamera = provider.bindToLifecycle(this, CameraSelector.DEFAULT_BACK_CAMERA, previewUseCase, captureUseCase)
-                val minZoom = activeCamera?.cameraInfo?.zoomState?.value?.minZoomRatio ?: 1f
-                wideAngleAvailable = minZoom < 0.99f
-                lensButton.isEnabled = wideAngleAvailable
-                lensButton.text = if (wideAngleAvailable) "Wide angle: Off" else "Wide angle unavailable"
-                if (!wideAngleAvailable) status("This phone's camera does not expose an ultra-wide lens to the app.")
-                else status("Ready. Wide-angle capture is available.")
+                val state = activeCamera?.cameraInfo?.zoomState?.value
+                zoomWide.isEnabled = state != null && state.minZoomRatio <= 0.6f
+                zoomTele.isEnabled = state != null && state.maxZoomRatio >= 2.0f
+                if (!zoomWide.isEnabled) zoomWide.text = "0.6×\nUnavailable"
+                if (!zoomTele.isEnabled) zoomTele.text = "2.0×\nUnavailable"
+                status("Ready. Point the camera at Spanish or Portuguese text.")
+                setZoom(1.0f)
             } catch (e: Exception) { status("Camera error: ${e.localizedMessage}") }
         }, ContextCompat.getMainExecutor(this))
     }
 
-    private fun toggleWideAngle() {
-        val camera = activeCamera
-        if (camera == null || !wideAngleAvailable) {
-            status("Wide-angle lens is not available on this camera.")
+    private fun setZoom(requested: Float) {
+        val camera = activeCamera ?: return
+        val state = camera.cameraInfo.zoomState.value ?: return
+        if (requested < state.minZoomRatio || requested > state.maxZoomRatio) {
+            status("That zoom level is not available on this camera.")
             return
         }
-        val minZoom = camera.cameraInfo.zoomState.value?.minZoomRatio ?: 1f
-        if (!wideAngle && minZoom >= 1f) {
-            status("This device does not support an ultra-wide camera view.")
-            return
-        }
-        wideAngle = !wideAngle
-        val target = if (wideAngle) minZoom else 1f
-        camera.cameraControl.setZoomRatio(target).addListener({
-            lensButton.text = if (wideAngle) "Wide angle: On" else "Wide angle: Off"
-            status(if (wideAngle) "Wide-angle view enabled." else "Normal camera view enabled.")
+        camera.cameraControl.setZoomRatio(requested).addListener({
+            val selected = when (requested) {
+                0.6f -> zoomWide
+                1.0f -> zoomNormal
+                else -> zoomTele
+            }
+            listOf(zoomWide, zoomNormal, zoomTele).forEach {
+                it.setTextColor(ContextCompat.getColor(this,
+                    if (it == selected) R.color.emerald_dark else R.color.ivory))
+                it.setBackgroundColor(ContextCompat.getColor(this,
+                    if (it == selected) R.color.gold else R.color.emerald))
+            }
+            status(when (requested) {
+                0.6f -> "Wide view selected."
+                1.0f -> "Normal view selected."
+                else -> "2× zoom selected."
+            })
         }, ContextCompat.getMainExecutor(this))
     }
 
@@ -177,11 +186,13 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         capturedView.visibility = View.GONE
         preview.visibility = View.VISIBLE
         translated.text = "Your translation will appear here."
+        lastTranslation = ""
         status("Ready for another photo.")
     }
 
     private fun translate(image: Bitmap) {
         translated.text = "Reading text…"
+        lastTranslation = ""
         status("Recognising text…")
         TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
             .process(InputImage.fromBitmap(image, 0))
@@ -212,12 +223,25 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                 translator?.downloadModelIfNeeded(DownloadConditions.Builder().build())
                     ?.addOnSuccessListener {
                         translator?.translate(source)
-                            ?.addOnSuccessListener { translated.text = it; status("Translation complete.") }
+                            ?.addOnSuccessListener {
+                                lastTranslation = it
+                                translated.text = it
+                                status("Translation complete.")
+                            }
                             ?.addOnFailureListener { status("Translation failed: ${it.localizedMessage}") }
                     }
                     ?.addOnFailureListener { status("Model download failed. Connect to the internet: ${it.localizedMessage}") }
             }
             .addOnFailureListener { status("Language detection failed: ${it.localizedMessage}") }
+    }
+
+    private fun speakTranslation() {
+        if (lastTranslation.isBlank()) {
+            status("Translate some text before playing audio.")
+            return
+        }
+        tts?.speak(lastTranslation, TextToSpeech.QUEUE_FLUSH, null, "translation")
+        status("Playing English translation…")
     }
 
     private fun saveOriginal() {
