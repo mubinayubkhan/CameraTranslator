@@ -51,7 +51,8 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     private lateinit var zoomTele: MaterialButton
     private var captureUseCase: ImageCapture? = null
     private var previewUseCase: Preview? = null
-    private var widePhysicalCameraId: String? = null
+    private data class WideLens(val logicalCameraId: String, val physicalCameraId: String, val focalLength: Float)
+    private var wideLens: WideLens? = null
     private lateinit var sourceLanguageLabel: TextView
     private var detectedSourceLanguage: String? = null
     private var lastSourceText: String = ""
@@ -398,36 +399,44 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             previewUseCase = Preview.Builder().build().also { it.setSurfaceProvider(preview.surfaceProvider) }
             captureUseCase = ImageCapture.Builder().setCaptureMode(ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY).build()
             try {
-                widePhysicalCameraId = findUltraWidePhysicalCameraId()
+                wideLens = findUltraWidePhysicalCamera()
                 bindCamera(CameraSelector.DEFAULT_BACK_CAMERA)
-                zoomWide.isEnabled = widePhysicalCameraId != null
-                zoomWide.text = if (widePhysicalCameraId != null) "0.6×\nWide" else "0.6×\nUnavailable"
+                zoomWide.isEnabled = wideLens != null
+                zoomWide.text = if (wideLens != null) "0.6×\nWide" else "0.6×\nUnavailable"
                 zoomTele.isEnabled = activeCamera?.cameraInfo?.zoomState?.value?.maxZoomRatio?.let { it >= 2f } ?: false
-                status(if (widePhysicalCameraId != null) "Ultra-wide lens detected." else "This camera does not expose a separate ultra-wide lens to CameraX.")
+                status(if (wideLens != null) "Ultra-wide lens detected." else "The camera service is not exposing a separate ultra-wide lens.")
                 setZoom(1.0f)
             } catch (e: Exception) { status("Camera error: ${e.localizedMessage}") }
         }, ContextCompat.getMainExecutor(this))
     }
 
-    private fun findUltraWidePhysicalCameraId(): String? {
+    private fun findUltraWidePhysicalCamera(): WideLens? {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) return null
         return try {
             val manager = getSystemService(CAMERA_SERVICE) as CameraManager
-            val logicalBackId = manager.cameraIdList.firstOrNull { id ->
-                manager.getCameraCharacteristics(id).get(CameraCharacteristics.LENS_FACING) ==
-                    CameraCharacteristics.LENS_FACING_BACK &&
-                manager.getCameraCharacteristics(id).get(CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES)
+            val candidates = mutableListOf<WideLens>()
+            // Inspect every rear logical multi-camera, not just the first one returned by Android.
+            manager.cameraIdList.forEach { logicalId ->
+                val logicalChars = try { manager.getCameraCharacteristics(logicalId) } catch (_: Exception) { return@forEach }
+                val isRear = logicalChars.get(CameraCharacteristics.LENS_FACING) == CameraCharacteristics.LENS_FACING_BACK
+                val isLogical = logicalChars.get(CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES)
                     ?.contains(CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES_LOGICAL_MULTI_CAMERA) == true
-            } ?: return null
-            val logicalChars = manager.getCameraCharacteristics(logicalBackId)
-            val physicalIds = logicalChars.physicalCameraIds
-            val lenses = physicalIds.mapNotNull { id ->
-                val chars = manager.getCameraCharacteristics(id)
-                val focal = chars.get(CameraCharacteristics.LENS_INFO_AVAILABLE_FOCAL_LENGTHS)?.minOrNull()
-                if (focal == null) null else id to focal
-            }.sortedBy { it.second }
-            // The shortest focal-length physical camera is the widest lens.
-            lenses.firstOrNull()?.first
+                if (!isRear || !isLogical) return@forEach
+
+                logicalChars.physicalCameraIds.forEach physicalLoop@{ physicalId ->
+                    try {
+                        val chars = manager.getCameraCharacteristics(physicalId)
+                        if (chars.get(CameraCharacteristics.LENS_FACING) != CameraCharacteristics.LENS_FACING_BACK) return@physicalLoop
+                        val focal = chars.get(CameraCharacteristics.LENS_INFO_AVAILABLE_FOCAL_LENGTHS)?.minOrNull()
+                            ?: return@physicalLoop
+                        candidates.add(WideLens(logicalId, physicalId, focal))
+                    } catch (_: Exception) {
+                        // Ignore physical cameras that the vendor camera service does not expose.
+                    }
+                }
+            }
+            // The shortest focal length among all exposed rear physical lenses is the widest.
+            candidates.minByOrNull { it.focalLength }
         } catch (_: Exception) { null }
     }
 
@@ -455,13 +464,18 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     }
 
     private fun switchToWideCamera() {
-        val physicalId = widePhysicalCameraId
-        if (physicalId == null) {
+        val lens = wideLens
+        if (lens == null) {
             status("The ultra-wide camera is not exposed by this phone's camera service.")
             return
         }
         try {
-            bindCamera(CameraSelector.DEFAULT_BACK_CAMERA, physicalId)
+            val logicalSelector = CameraSelector.Builder()
+                .addCameraFilter { infos ->
+                    infos.filter { Camera2CameraInfo.from(it).cameraId == lens.logicalCameraId }
+                }
+                .build()
+            bindCamera(logicalSelector, lens.physicalCameraId)
             zoomWide.isEnabled = true
             zoomWide.setBackgroundColor(ContextCompat.getColor(this, R.color.gold))
             zoomWide.setTextColor(ContextCompat.getColor(this, R.color.emerald_dark))
