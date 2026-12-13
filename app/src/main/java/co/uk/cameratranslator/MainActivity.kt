@@ -259,7 +259,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
             if (Build.VERSION.SDK_INT >= 34) {
                 putExtra(RecognizerIntent.EXTRA_ENABLE_LANGUAGE_DETECTION, true)
-                putExtra(RecognizerIntent.EXTRA_ENABLE_LANGUAGE_SWITCH, SpeechRecognizer.LANGUAGE_SWITCH_BALANCED)
+                putExtra(RecognizerIntent.EXTRA_ENABLE_LANGUAGE_SWITCH, 1) // balanced language switching
                 putStringArrayListExtra(
                     RecognizerIntent.EXTRA_LANGUAGE_SWITCH_ALLOWED_LANGUAGES,
                     arrayListOf("en-GB", "en-US", "es-ES", "es-MX", "pt-PT", "pt-BR")
