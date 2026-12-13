@@ -38,6 +38,7 @@ class TouristExplorerActivity : AppCompatActivity(), LocationListener {
     private var locationManager: LocationManager? = null
     private var locationLayerReady = false
     private var firstLocationFixHandled = false
+    private var shouldCentreOnGps = false
 
     private val preferences by lazy {
         getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -81,6 +82,7 @@ class TouristExplorerActivity : AppCompatActivity(), LocationListener {
 
     private fun restoreCameraOrShowIberia() {
         val hasSavedCamera = preferences.getBoolean(KEY_HAS_SAVED_CAMERA, false)
+        shouldCentreOnGps = !hasSavedCamera
         val target = if (hasSavedCamera) {
             LatLng(
                 preferences.getFloat(KEY_LATITUDE, IBERIA_LATITUDE.toFloat()).toDouble(),
@@ -129,7 +131,7 @@ class TouristExplorerActivity : AppCompatActivity(), LocationListener {
         updateLocationMarker(location)
         if (!firstLocationFixHandled) {
             firstLocationFixHandled = true
-            if (!preferences.getBoolean(KEY_HAS_SAVED_CAMERA, false)) {
+            if (shouldCentreOnGps) {
                 map?.animateCamera(CameraUpdateFactory.newLatLngZoom(LatLng(location.latitude, location.longitude), GPS_ZOOM))
             }
         }
