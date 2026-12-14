@@ -1,7 +1,7 @@
 name: Build Camera Translator APK
 on:
   push:
-    branches: [ "main", "recovery/v1.1.3-build-58", "feature/tourist-explorer-milestone-1" ]
+    branches: [ "main", "recovery/v1.1.3-build-58", "feature/tourist-explorer-milestone-1", "feature/tourist-explorer-milestone-2" ]
   workflow_dispatch:
 permissions:
   contents: read
@@ -20,10 +20,10 @@ jobs:
       - name: Build debug APK
         run: gradle --no-daemon assembleDebug
       - name: Name versioned APK
-        run: cp app/build/outputs/apk/debug/app-debug.apk CameraTranslator-v1.2.2.apk
+        run: cp app/build/outputs/apk/debug/app-debug.apk CameraTranslator-v1.3.0.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: CameraTranslator-v1.2.2
+          name: CameraTranslator-v1.3.0
           path: CameraTranslator-v1.2.2.apk
           if-no-files-found: error
           retention-days: 14
