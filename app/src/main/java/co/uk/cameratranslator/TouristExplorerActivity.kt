@@ -359,13 +359,32 @@ class TouristExplorerActivity : AppCompatActivity(), LocationListener {
     private fun showPlaceAt(location: LatLng) {
         val currentMap = map ?: return
         val screenPoint = currentMap.projection.toScreenLocation(location)
-        val nearest = discoveredPlaces.filter { displayGroup(it) in visibleTypes }.map { place ->
-            val pixel = currentMap.projection.toScreenLocation(LatLng(place.latitude, place.longitude))
-            val distance = kotlin.math.hypot(
-                (pixel.x - screenPoint.x).toDouble(), (pixel.y - screenPoint.y).toDouble()
-            )
-            place to distance
-        }.filter { it.second < 48.0 }.minByOrNull { it.second }?.first
+
+        // Markers are bottom-anchored, so their visible artwork sits above the
+        // geographic coordinate. Use a generous rectangular touch target that
+        // covers the full icon rather than a small circle around its tip.
+        val hitWidth = dp(66).toFloat()
+        val hitHeight = dp(72).toFloat()
+        val hitBelowAnchor = dp(12).toFloat()
+        val nearest = discoveredPlaces
+            .filter { displayGroup(it) in visibleTypes }
+            .mapNotNull { place ->
+                val markerPoint = currentMap.projection.toScreenLocation(
+                    LatLng(place.latitude, place.longitude)
+                )
+                val dx = kotlin.math.abs(markerPoint.x - screenPoint.x)
+                val dy = screenPoint.y - markerPoint.y
+                if (dx <= hitWidth / 2f && dy >= -hitHeight && dy <= hitBelowAnchor) {
+                    // Prefer the marker whose anchor is closest, while allowing
+                    // taps anywhere across the visible marker artwork.
+                    val score = (dx / (hitWidth / 2f)) * (dx / (hitWidth / 2f)) +
+                        ((dy + hitHeight / 2f) / (hitHeight / 2f)) *
+                        ((dy + hitHeight / 2f) / (hitHeight / 2f))
+                    place to score
+                } else null
+            }
+            .minByOrNull { it.second }?.first
+
         if (nearest != null) showPlacePopup(nearest) else dismissPlacePopup()
     }
 
