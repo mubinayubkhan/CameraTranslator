@@ -386,33 +386,73 @@ class TouristExplorerActivity : AppCompatActivity(), LocationListener {
             text = place.category; setTextColor(Color.rgb(214, 181, 109))
             textSize = 12f; setPadding(0, dp(4), 0, dp(7))
         })
-        content.addView(TextView(this).apply {
-            text = place.description.takeIf { it.isNotBlank() && it != place.category }
-                ?: "OpenStreetMap contributor data"
-            setTextColor(Color.rgb(220, 230, 222)); textSize = 13f; maxLines = 3
-        })
-        val actions = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.END
-            setPadding(0, dp(8), 0, 0)
-        }
-        place.website?.let { url ->
-            actions.addView(TextView(this).apply {
-                text = "WEBSITE"; setTextColor(Color.rgb(214, 181, 109))
-                textSize = 12f; typeface = Typeface.DEFAULT_BOLD
-                setPadding(dp(8), dp(8), dp(12), dp(6))
-                setOnClickListener {
-                    try { startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url))) }
-                    catch (_: Exception) { Toast.makeText(this@TouristExplorerActivity, "Website could not be opened", Toast.LENGTH_SHORT).show() }
-                }
+        if (place.address.isNotBlank()) {
+            content.addView(TextView(this).apply {
+                text = place.address; setTextColor(Color.rgb(220, 230, 222))
+                textSize = 12f; setPadding(0, dp(4), 0, dp(2)); maxLines = 2
             })
         }
-        actions.addView(TextView(this).apply {
-            text = "CLOSE"; setTextColor(Color.rgb(214, 181, 109))
-            textSize = 12f; typeface = Typeface.DEFAULT_BOLD
-            setPadding(dp(12), dp(8), dp(4), dp(6))
+        if (place.description.isNotBlank() && place.description != place.category) {
+            content.addView(TextView(this).apply {
+                text = place.description; setTextColor(Color.rgb(220, 230, 222))
+                textSize = 13f; setPadding(0, dp(6), 0, dp(2)); maxLines = 3
+            })
+        }
+        val actions = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER
+            setPadding(0, dp(10), 0, 0)
+        }
+        fun addPopupAction(label: String, action: () -> Unit) {
+            actions.addView(TextView(this).apply {
+                text = label; gravity = Gravity.CENTER
+                setTextColor(Color.rgb(232, 199, 123)); textSize = 11f
+                typeface = Typeface.DEFAULT_BOLD
+                setPadding(dp(9), dp(9), dp(9), dp(9))
+                background = GradientDrawable().apply {
+                    setColor(Color.rgb(39, 83, 67)); cornerRadius = dp(9).toFloat()
+                    setStroke(dp(1), Color.rgb(93, 126, 103))
+                }
+                setOnClickListener { action() }
+            }, LinearLayout.LayoutParams(0, dp(40), 1f).apply {
+                marginEnd = dp(5); marginStart = dp(5)
+            })
+        }
+        place.phone?.let { phone ->
+            addPopupAction("CALL") {
+                try {
+                    startActivity(android.content.Intent(android.content.Intent.ACTION_DIAL,
+                        android.net.Uri.parse("tel:${android.net.Uri.encode(phone)}")))
+                } catch (_: Exception) {
+                    Toast.makeText(this@TouristExplorerActivity, "Phone dialler could not be opened", Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
+        place.website?.let { url ->
+            addPopupAction("WEBSITE") {
+                try { startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url))) }
+                catch (_: Exception) { Toast.makeText(this@TouristExplorerActivity, "Website could not be opened", Toast.LENGTH_SHORT).show() }
+            }
+        }
+        addPopupAction("NAVIGATE") {
+            val destination = android.net.Uri.parse("google.navigation:q=${place.latitude},${place.longitude}")
+            val mapsIntent = android.content.Intent(android.content.Intent.ACTION_VIEW, destination).apply {
+                setPackage("com.google.android.apps.maps")
+            }
+            try {
+                if (mapsIntent.resolveActivity(packageManager) != null) startActivity(mapsIntent)
+                else startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW,
+                    android.net.Uri.parse("https://www.google.com/maps/dir/?api=1&destination=${place.latitude},${place.longitude}")))
+            } catch (_: Exception) {
+                Toast.makeText(this@TouristExplorerActivity, "Navigation could not be opened", Toast.LENGTH_SHORT).show()
+            }
+        }
+        content.addView(actions)
+        content.addView(TextView(this).apply {
+            text = "CLOSE"; gravity = Gravity.END
+            setTextColor(Color.rgb(214, 181, 109)); textSize = 11f
+            typeface = Typeface.DEFAULT_BOLD; setPadding(0, dp(8), 0, 0)
             setOnClickListener { dismissPlacePopup() }
         })
-        content.addView(actions)
         card.addView(content)
         val pointer = View(this).apply {
             background = GradientDrawable().apply {
