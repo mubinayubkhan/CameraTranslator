@@ -57,11 +57,11 @@ class TouristPlaceRepository {
                     val stream = if (code in 200..299) connection.inputStream else connection.errorStream
                     val responseBody = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
                     if (code !in 200..299) {
-                        throw IllegalStateException("Place service HTTP $code: ${responseBody.take(180)}")
+                        throw IllegalStateException("Place service HTTP $code: ${responseBody.take(1400)}")
                     }
                     if (!responseBody.trimStart().startsWith("{")) {
                         val detail = responseBody.replace(Regex("<[^>]*>"), " ")
-                            .replace(Regex("\\s+"), " ").trim().take(180)
+                            .replace(Regex("\\s+"), " ").trim().take(1400)
                         throw IllegalStateException(
                             if (detail.isBlank()) "Place service returned an unexpected response"
                             else "Place service returned an error: $detail"
@@ -81,7 +81,7 @@ class TouristPlaceRepository {
     private fun parse(raw: String): List<TouristPlace> {
         val response = JSONObject(raw)
         response.optString("remark").takeIf { it.isNotBlank() }?.let {
-            throw IllegalStateException("Place search could not complete: ${it.take(160)}")
+            throw IllegalStateException("Place search could not complete: ${it.take(1200)}")
         }
         val elements = response.optJSONArray("elements") ?: return emptyList()
         val results = ArrayList<TouristPlace>()
