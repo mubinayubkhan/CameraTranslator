@@ -9,8 +9,8 @@ android {
         applicationId = "co.uk.cameratranslator"
         minSdk = 23
         targetSdk = 35
-        versionCode = 9
-        versionName = "1.2.2"
+        versionCode = 10
+        versionName = "1.3.0"
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
