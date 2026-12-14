@@ -14,7 +14,9 @@ data class TouristPlace(
     val description: String,
     val address: String,
     val phone: String?,
-    val website: String?
+    val website: String?,
+    val halalStatus: String?,
+    val cuisine: String?
 )
 
 /** Routes place discovery through our secure Cloudflare Worker. */
@@ -94,7 +96,15 @@ class TouristPlaceRepository {
                 else center?.optDouble("lon", Double.NaN) ?: Double.NaN
             if (!lat.isFinite() || !lon.isFinite()) continue
 
+            val halalStatus = tags.optString("diet:halal").trim().lowercase()
+                .takeIf { it == "yes" || it == "only" }
+            val isMosque = tags.optString("religion").equals("muslim", true) ||
+                tags.optString("building").equals("mosque", true) ||
+                (tags.optString("amenity") == "place_of_worship" &&
+                    tags.optString("religion").equals("muslim", true))
             val category = when {
+                isMosque -> "Mosque"
+                halalStatus != null -> "Halal food"
                 tags.has("historic") -> "Historic site"
                 tags.has("tourism") -> tags.optString("tourism").replace('_', ' ')
                     .replaceFirstChar { it.uppercase() }
@@ -126,7 +136,9 @@ class TouristPlaceRepository {
                     description = description,
                     address = address,
                     phone = phone,
-                    website = tags.optString("website").trim().takeIf { it.startsWith("http") }
+                    website = tags.optString("website").trim().takeIf { it.startsWith("http") },
+                    halalStatus = halalStatus,
+                    cuisine = tags.optString("cuisine").trim().takeIf { it.isNotBlank() }
                 )
             )
         }
