@@ -12,6 +12,8 @@ data class TouristPlace(
     val latitude: Double,
     val longitude: Double,
     val description: String,
+    val address: String,
+    val phone: String?,
     val website: String?
 )
 
@@ -103,9 +105,16 @@ class TouristPlaceRepository {
                 else -> tags.optString("amenity").replace('_', ' ')
                     .replaceFirstChar { it.uppercase() }
             }
-            val description = listOf("description", "short_description", "addr:street")
-                .firstNotNullOfOrNull { key -> tags.optString(key).takeIf { it.isNotBlank() } }
-                ?: category
+            val description = listOf("description", "short_description")
+                .firstNotNullOfOrNull { key -> tags.optString(key).trim().takeIf { it.isNotBlank() } }
+                .orEmpty()
+            val street = listOf("addr:housenumber", "addr:street")
+                .map { tags.optString(it).trim() }.filter { it.isNotBlank() }.joinToString(" ")
+            val locality = listOf("addr:city", "addr:postcode")
+                .map { tags.optString(it).trim() }.filter { it.isNotBlank() }.joinToString(", ")
+            val address = listOf(street, locality).filter { it.isNotBlank() }.joinToString(", ")
+            val phone = listOf("contact:phone", "phone")
+                .firstNotNullOfOrNull { key -> tags.optString(key).trim().takeIf { it.isNotBlank() } }
 
             results.add(
                 TouristPlace(
@@ -115,7 +124,9 @@ class TouristPlaceRepository {
                     latitude = lat,
                     longitude = lon,
                     description = description,
-                    website = tags.optString("website").takeIf { it.startsWith("http") }
+                    address = address,
+                    phone = phone,
+                    website = tags.optString("website").trim().takeIf { it.startsWith("http") }
                 )
             )
         }
