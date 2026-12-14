@@ -125,6 +125,9 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         setVersionStamp(R.id.versionStamp)
         findViewById<MaterialButton>(R.id.openCameraButton).setOnClickListener { showCamera() }
         findViewById<MaterialButton>(R.id.openVoiceButton).setOnClickListener { showVoice() }
+        findViewById<MaterialButton>(R.id.openExplorerButton).setOnClickListener {
+            startActivity(Intent(this, TouristExplorerActivity::class.java))
+        }
     }
 
     private fun showCamera() {
