@@ -9,6 +9,9 @@ import android.location.LocationManager
 import android.os.Bundle
 import android.widget.TextView
 import android.widget.Toast
+import androidx.appcompat.app.AlertDialog
+import com.google.gson.JsonObject
+import java.util.concurrent.Executors
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
@@ -27,6 +30,7 @@ import org.maplibre.android.style.layers.PropertyFactory.circleStrokeColor
 import org.maplibre.android.style.layers.PropertyFactory.circleStrokeWidth
 import org.maplibre.android.style.sources.GeoJsonSource
 import org.maplibre.geojson.Feature
+import org.maplibre.geojson.FeatureCollection
 import org.maplibre.geojson.Point
 
 /**
@@ -44,6 +48,11 @@ class TouristExplorerActivity : AppCompatActivity(), LocationListener {
     private var firstLocationFixHandled = false
     private var shouldCentreOnGps = true
     private var locationUpdatesStarted = false
+    private val placeRepository = TouristPlaceRepository()
+    private val discoveryExecutor = Executors.newSingleThreadExecutor()
+    private var selectedCategory = "All"
+    private var discoveredPlaces: List<TouristPlace> = emptyList()
+    private var placesLayerReady = false
 
     private val preferences by lazy {
         getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -65,6 +74,17 @@ class TouristExplorerActivity : AppCompatActivity(), LocationListener {
         findViewById<MaterialButton>(R.id.explorerZoomOutButton).setOnClickListener {
             map?.animateCamera(CameraUpdateFactory.zoomOut())
         }
+        findViewById<MaterialButton>(R.id.explorerSearchAreaButton).setOnClickListener { exploreVisibleArea() }
+        findViewById<com.google.android.material.chip.ChipGroup>(R.id.explorerCategoryGroup)
+            .setOnCheckedStateChangeListener { _, checkedIds ->
+                selectedCategory = when (checkedIds.firstOrNull()) {
+                    R.id.categoryAttractions -> "Attractions"
+                    R.id.categoryNature -> "Nature"
+                    R.id.categoryFood -> "Food & drink"
+                    R.id.categoryCulture -> "Culture"
+                    else -> "All"
+                }
+            }
 
         mapView.onCreate(savedInstanceState)
         mapView.getMapAsync { mapLibreMap ->
@@ -85,6 +105,7 @@ class TouristExplorerActivity : AppCompatActivity(), LocationListener {
             mapLibreMap.setStyle(Style.Builder().fromUri(MAP_STYLE_URL)) { style ->
                 mapStyle = style
                 addLocationLayerIfPossible()
+                addPlacesLayerIfPossible()
                 restoreCameraOrPrepareGps()
                 mapLibreMap.addOnCameraIdleListener {
                     if (mapView.visibility == android.view.View.VISIBLE) {
@@ -92,9 +113,103 @@ class TouristExplorerActivity : AppCompatActivity(), LocationListener {
                     }
                 }
                 mapView.visibility = android.view.View.VISIBLE
+                mapLibreMap.addOnMapClickListener { point ->
+                    showPlaceAt(point)
+                    true
+                }
                 checkLocationPermissionAndStart()
             }
         }
+    }
+
+
+    private fun exploreVisibleArea() {
+        val currentMap = map ?: return
+        val bounds = currentMap.projection.visibleRegion.latLngBounds
+        val south = bounds.latitudeSouth
+        val north = bounds.latitudeNorth
+        val west = bounds.longitudeWest
+        val east = bounds.longitudeEast
+        if (north - south > 0.35 || east - west > 0.35) {
+            locationStatus.text = "Zoom in closer to explore a smaller area"
+            return
+        }
+        locationStatus.text = "Finding places in this area…"
+        val button = findViewById<MaterialButton>(R.id.explorerSearchAreaButton)
+        button.isEnabled = false
+        discoveryExecutor.execute {
+            val result = placeRepository.search(south, west, north, east, selectedCategory)
+            runOnUiThread {
+                button.isEnabled = true
+                result.onSuccess { places ->
+                    discoveredPlaces = places
+                    updatePlacesSource()
+                    locationStatus.text = if (places.isEmpty()) "No named places found here • try another area"
+                    else "${places.size} places found • tap a marker for details"
+                }.onFailure {
+                    locationStatus.text = "Place search unavailable • please try again"
+                    Toast.makeText(this, "Could not load places: ${it.localizedMessage ?: "network error"}", Toast.LENGTH_LONG).show()
+                }
+            }
+        }
+    }
+
+    private fun addPlacesLayerIfPossible() {
+        val style = mapStyle ?: return
+        if (placesLayerReady) return
+        try {
+            style.addSource(GeoJsonSource(PLACES_SOURCE_ID, FeatureCollection.fromFeatures(emptyArray())))
+            style.addLayer(CircleLayer(PLACES_LAYER_ID, PLACES_SOURCE_ID).withProperties(
+                circleRadius(7f), circleColor("#D6B56D"),
+                circleStrokeColor("#173F32"), circleStrokeWidth(2.5f)
+            ))
+            placesLayerReady = true
+        } catch (_: Exception) {
+            locationStatus.text = "Map ready • place markers unavailable"
+        }
+    }
+
+    private fun updatePlacesSource() {
+        if (!placesLayerReady) addPlacesLayerIfPossible()
+        val features = discoveredPlaces.map { place ->
+            val properties = JsonObject().apply {
+                addProperty("place_id", place.id)
+                addProperty("name", place.name)
+                addProperty("category", place.category)
+                addProperty("description", place.description)
+            }
+            Feature.fromGeometry(Point.fromLngLat(place.longitude, place.latitude), properties)
+        }
+        (mapStyle?.getSource(PLACES_SOURCE_ID) as? GeoJsonSource)
+            ?.setGeoJson(FeatureCollection.fromFeatures(features))
+    }
+
+    private fun showPlaceAt(screenPoint: android.graphics.PointF) {
+        val currentMap = map ?: return
+        val nearest = discoveredPlaces.map { place ->
+            val pixel = currentMap.projection.toScreenLocation(LatLng(place.latitude, place.longitude))
+            val distance = kotlin.math.hypot(
+                (pixel.x - screenPoint.x).toDouble(), (pixel.y - screenPoint.y).toDouble()
+            )
+            place to distance
+        }.filter { it.second < 42.0 }.minByOrNull { it.second }?.first ?: return
+        val message = buildString {
+            append(nearest.category)
+            if (nearest.description.isNotBlank()) append("\n\n").append(nearest.description)
+            append("\n\nOpenStreetMap contributor data")
+        }
+        val dialog = AlertDialog.Builder(this).setTitle(nearest.name).setMessage(message)
+            .setPositiveButton("Close", null)
+        nearest.website?.let { url ->
+            dialog.setNeutralButton("Website") { _, _ ->
+                try {
+                    startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url)))
+                } catch (_: Exception) {
+                    Toast.makeText(this, "Website could not be opened", Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
+        dialog.show()
     }
 
     private fun appVersionLabel(): String {
@@ -335,6 +450,7 @@ class TouristExplorerActivity : AppCompatActivity(), LocationListener {
 
     override fun onDestroy() {
         stopLocationUpdates()
+        discoveryExecutor.shutdownNow()
         if (::mapView.isInitialized) mapView.onDestroy()
         super.onDestroy()
     }
@@ -366,6 +482,8 @@ class TouristExplorerActivity : AppCompatActivity(), LocationListener {
         private const val KEY_LATITUDE = "last_map_latitude"
         private const val KEY_LONGITUDE = "last_map_longitude"
         private const val KEY_ZOOM = "last_map_zoom"
+        private const val PLACES_SOURCE_ID = "explorer-tourist-places-source"
+        private const val PLACES_LAYER_ID = "explorer-tourist-places-layer"
         private const val LOCATION_SOURCE_ID = "explorer-user-location-source"
         private const val LOCATION_LAYER_ID = "explorer-user-location-layer"
         private const val LOCATION_PERMISSION_REQUEST = 7401
