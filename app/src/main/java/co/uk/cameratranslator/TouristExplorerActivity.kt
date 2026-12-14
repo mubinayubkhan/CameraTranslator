@@ -148,7 +148,11 @@ class TouristExplorerActivity : AppCompatActivity(), LocationListener {
                     else "${places.size} places found • tap a marker for details"
                 }.onFailure {
                     locationStatus.text = "Place search unavailable • please try again"
-                    Toast.makeText(this, "Could not load places: ${it.localizedMessage ?: "network error"}", Toast.LENGTH_LONG).show()
+                    AlertDialog.Builder(this)
+                        .setTitle("Place search diagnostic")
+                        .setMessage(it.localizedMessage ?: "Unknown place service error")
+                        .setPositiveButton("Close", null)
+                        .show()
                 }
             }
         }
