@@ -69,7 +69,7 @@ class TouristExplorerActivity : AppCompatActivity(), LocationListener {
     private var selectedCategory = "All"
     private var discoveredPlaces: List<TouristPlace> = emptyList()
     private var placesLayerReady = false
-    private var visibleGroups = mutableSetOf("Attractions", "Nature", "Food & drink", "Culture")
+    private var visibleTypes = mutableSetOf<String>()
     private var placePopup: View? = null
     private var popupPointer: View? = null
     private var selectedPlace: TouristPlace? = null
@@ -108,15 +108,12 @@ class TouristExplorerActivity : AppCompatActivity(), LocationListener {
 
         findViewById<com.google.android.material.chip.ChipGroup>(R.id.explorerVisibilityGroup)
             .setOnCheckedStateChangeListener { group, _ ->
-                visibleGroups.clear()
-                if (group.findViewById<com.google.android.material.chip.Chip>(R.id.showAttractions).isChecked)
-                    visibleGroups.add("Attractions")
-                if (group.findViewById<com.google.android.material.chip.Chip>(R.id.showNature).isChecked)
-                    visibleGroups.add("Nature")
-                if (group.findViewById<com.google.android.material.chip.Chip>(R.id.showFood).isChecked)
-                    visibleGroups.add("Food & drink")
-                if (group.findViewById<com.google.android.material.chip.Chip>(R.id.showCulture).isChecked)
-                    visibleGroups.add("Culture")
+                val selected = group.checkedChipIds.mapNotNull { id ->
+                    group.findViewById<com.google.android.material.chip.Chip>(id)
+                        ?.takeIf { it.isCheckable }?.text?.toString()
+                }.toSet()
+                visibleTypes.clear()
+                visibleTypes.addAll(selected)
                 if (discoveredPlaces.isNotEmpty()) updatePlacesSource()
             }
 
@@ -178,6 +175,7 @@ class TouristExplorerActivity : AppCompatActivity(), LocationListener {
                 button.isEnabled = true
                 result.onSuccess { places ->
                     discoveredPlaces = places
+                    rebuildVisibilityFilters()
                     updatePlacesSource()
                     locationStatus.text = if (places.isEmpty()) "No named places found here • try another area"
                     else "${places.size} places found • tap a marker for details"
@@ -197,12 +195,8 @@ class TouristExplorerActivity : AppCompatActivity(), LocationListener {
         val style = mapStyle ?: return
         if (placesLayerReady) return
         try {
-            val icons = linkedMapOf(
-                "attraction" to "★", "historic" to "H", "nature" to "♣",
-                "restaurant" to "R", "cafe" to "C", "pub" to "P",
-                "culture" to "♪", "default" to "•"
-            )
-            icons.forEach { (key, glyph) -> style.addImage("tourist-$key", createPlaceMarker(glyph)) }
+            val icons = listOf("attraction", "historic", "park", "beach", "restaurant", "cafe", "pub", "museum", "default")
+            icons.forEach { kind -> style.addImage("tourist-$kind", createPlaceMarker(kind)) }
             style.addSource(GeoJsonSource(PLACES_SOURCE_ID, FeatureCollection.fromFeatures(emptyArray())))
             style.addLayer(SymbolLayer(PLACES_LAYER_ID, PLACES_SOURCE_ID).withProperties(
                 iconImage("{marker_icon}"), iconSize(1.0f),
@@ -214,20 +208,62 @@ class TouristExplorerActivity : AppCompatActivity(), LocationListener {
         }
     }
 
-    private fun createPlaceMarker(glyph: String): Bitmap {
+    private fun createPlaceMarker(kind: String): Bitmap {
         val bitmap = Bitmap.createBitmap(112, 112, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
-        val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(214, 181, 109) }
+        val gold = Color.rgb(232, 199, 123)
+        val emerald = Color.rgb(12, 55, 43)
+        val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = emerald }
         val outline = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.rgb(23, 63, 50); style = Paint.Style.STROKE; strokeWidth = 9f
+            color = gold; style = Paint.Style.STROKE; strokeWidth = 6f
         }
-        canvas.drawCircle(56f, 52f, 43f, fill)
-        canvas.drawCircle(56f, 52f, 43f, outline)
-        val text = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.rgb(23, 63, 50); textSize = 43f
-            typeface = Typeface.create("sans-serif", Typeface.BOLD); textAlign = Paint.Align.CENTER
+        canvas.drawCircle(56f, 52f, 45f, fill)
+        canvas.drawCircle(56f, 52f, 45f, outline)
+        val icon = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = gold; style = Paint.Style.STROKE; strokeWidth = 6f
+            strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND
         }
-        canvas.drawText(glyph, 56f, 67f, text)
+        val solid = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = gold; style = Paint.Style.FILL }
+        fun line(x1: Float, y1: Float, x2: Float, y2: Float) = canvas.drawLine(x1, y1, x2, y2, icon)
+        when (kind) {
+            "cafe" -> {
+                canvas.drawRoundRect(34f, 43f, 72f, 72f, 5f, 5f, icon)
+                canvas.drawArc(67f, 48f, 88f, 68f, -90f, 180f, false, icon)
+                line(39f, 34f, 44f, 27f); line(53f, 34f, 58f, 27f)
+                line(31f, 79f, 79f, 79f)
+            }
+            "pub" -> {
+                val path = android.graphics.Path().apply { moveTo(37f, 39f); lineTo(76f, 39f); lineTo(70f, 78f); lineTo(43f, 78f); close() }
+                canvas.drawPath(path, icon)
+                canvas.drawCircle(44f, 34f, 7f, solid); canvas.drawCircle(56f, 30f, 9f, solid); canvas.drawCircle(68f, 34f, 7f, solid)
+                line(50f, 50f, 50f, 68f); line(62f, 50f, 62f, 68f)
+            }
+            "restaurant" -> {
+                line(36f, 29f, 36f, 53f); line(27f, 29f, 27f, 44f); line(45f, 29f, 45f, 44f)
+                line(27f, 44f, 45f, 44f); line(36f, 53f, 36f, 80f)
+                line(75f, 29f, 75f, 80f); canvas.drawArc(60f, 28f, 82f, 58f, 0f, 180f, false, icon)
+            }
+            "park" -> {
+                canvas.drawCircle(43f, 43f, 15f, icon); canvas.drawCircle(65f, 42f, 16f, icon)
+                canvas.drawCircle(54f, 31f, 15f, icon); line(54f, 57f, 54f, 79f)
+                line(43f, 79f, 65f, 79f)
+            }
+            "beach" -> {
+                val canopy = android.graphics.Path().apply { moveTo(24f, 55f); quadTo(56f, 14f, 88f, 55f); close() }
+                canvas.drawPath(canopy, icon); line(56f, 54f, 56f, 82f)
+                line(56f, 82f, 70f, 82f); line(56f, 54f, 24f, 55f); line(56f, 54f, 88f, 55f)
+            }
+            "museum", "historic" -> {
+                val roof = android.graphics.Path().apply { moveTo(25f, 42f); lineTo(56f, 25f); lineTo(87f, 42f); close() }
+                canvas.drawPath(roof, icon); line(29f, 46f, 83f, 46f); line(30f, 76f, 82f, 76f)
+                listOf(38f, 51f, 64f, 77f).forEach { x -> line(x, 47f, x, 74f) }
+            }
+            else -> {
+                val roof = android.graphics.Path().apply { moveTo(27f, 48f); lineTo(56f, 27f); lineTo(85f, 48f) }
+                canvas.drawPath(roof, icon); canvas.drawRoundRect(33f, 47f, 79f, 78f, 3f, 3f, icon)
+                line(45f, 78f, 45f, 57f); line(56f, 78f, 56f, 57f); line(67f, 78f, 67f, 57f)
+            }
+        }
         return bitmap
     }
 
@@ -235,34 +271,69 @@ class TouristExplorerActivity : AppCompatActivity(), LocationListener {
         val name = place.name.lowercase()
         val category = place.category.lowercase()
         return when {
-            category.contains("restaurant") -> "tourist-restaurant"
             category.contains("cafe") -> "tourist-cafe"
             category.contains("pub") || category.contains("bar") -> "tourist-pub"
+            category.contains("restaurant") || category.contains("fast food") -> "tourist-restaurant"
+            category.contains("beach") -> "tourist-beach"
             category.contains("park") || category.contains("garden") || category.contains("nature") ||
-                category.contains("beach") || category.contains("waterfall") -> "tourist-nature"
+                category.contains("wood") -> "tourist-park"
             category.contains("historic") || name.contains("castle") || name.contains("church") ||
-                name.contains("cathedral") -> "tourist-historic"
-            category.contains("museum") || category.contains("gallery") || category.contains("culture") ||
-                category.contains("art") -> "tourist-culture"
-            category.contains("attraction") || category.contains("viewpoint") ||
-                category.contains("zoo") || category.contains("aquarium") -> "tourist-attraction"
-            else -> "tourist-default"
+                name.contains("cathedral") || name.contains("fort") -> "tourist-historic"
+            category.contains("museum") || category.contains("gallery") || category.contains("arts centre") ->
+                "tourist-museum"
+            else -> "tourist-attraction"
         }
     }
 
-    private fun displayGroup(place: TouristPlace): String {
-        val icon = markerIcon(place)
-        return when (icon) {
-            "tourist-restaurant", "tourist-cafe", "tourist-pub" -> "Food & drink"
-            "tourist-nature" -> "Nature"
-            "tourist-historic", "tourist-culture" -> "Culture"
-            else -> "Attractions"
+    private fun displayGroup(place: TouristPlace): String = when (markerIcon(place)) {
+        "tourist-cafe" -> "Cafés"
+        "tourist-pub" -> "Pubs"
+        "tourist-restaurant" -> "Restaurants"
+        "tourist-beach" -> "Beaches"
+        "tourist-park" -> "Parks"
+        "tourist-historic" -> "Historic sites"
+        "tourist-museum" -> "Museums"
+        else -> "Attractions"
+    }
+
+    private fun rebuildVisibilityFilters() {
+        val group = findViewById<com.google.android.material.chip.ChipGroup>(R.id.explorerVisibilityGroup)
+        val types = discoveredPlaces.map { displayGroup(it) }.distinct().sorted()
+        if (visibleTypes.isEmpty()) visibleTypes.addAll(types)
+        group.removeAllViews()
+        fun actionChip(label: String, action: () -> Unit) {
+            group.addView(com.google.android.material.chip.Chip(this).apply {
+                text = label; isCheckable = false; isClickable = true
+                setOnClickListener { action() }
+            })
+        }
+        actionChip("Show all") {
+            visibleTypes.clear(); visibleTypes.addAll(types)
+            for (i in 0 until group.childCount) {
+                val chip = group.getChildAt(i) as? com.google.android.material.chip.Chip ?: continue
+                if (chip.isCheckable) chip.isChecked = true
+            }
+            updatePlacesSource()
+        }
+        actionChip("Hide all") {
+            visibleTypes.clear()
+            for (i in 0 until group.childCount) {
+                val chip = group.getChildAt(i) as? com.google.android.material.chip.Chip ?: continue
+                if (chip.isCheckable) chip.isChecked = false
+            }
+            updatePlacesSource()
+        }
+        types.forEach { type ->
+            group.addView(com.google.android.material.chip.Chip(this).apply {
+                text = type; isCheckable = true; isChecked = type in visibleTypes
+                isClickable = true
+            })
         }
     }
 
     private fun updatePlacesSource() {
         if (!placesLayerReady) addPlacesLayerIfPossible()
-        val features = discoveredPlaces.filter { displayGroup(it) in visibleGroups }.map { place ->
+        val features = discoveredPlaces.filter { displayGroup(it) in visibleTypes }.map { place ->
             val properties = JsonObject().apply {
                 addProperty("place_id", place.id)
                 addProperty("name", place.name)
@@ -281,7 +352,7 @@ class TouristExplorerActivity : AppCompatActivity(), LocationListener {
     private fun showPlaceAt(location: LatLng) {
         val currentMap = map ?: return
         val screenPoint = currentMap.projection.toScreenLocation(location)
-        val nearest = discoveredPlaces.filter { displayGroup(it) in visibleGroups }.map { place ->
+        val nearest = discoveredPlaces.filter { displayGroup(it) in visibleTypes }.map { place ->
             val pixel = currentMap.projection.toScreenLocation(LatLng(place.latitude, place.longitude))
             val distance = kotlin.math.hypot(
                 (pixel.x - screenPoint.x).toDouble(), (pixel.y - screenPoint.y).toDouble()
