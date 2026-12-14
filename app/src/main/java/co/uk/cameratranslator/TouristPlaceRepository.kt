@@ -37,14 +37,14 @@ class TouristPlaceRepository {
             "Culture" -> """nwr["historic"]($bbox);nwr["tourism"~"museum|gallery|artwork"]($bbox);"""
             else -> """nwr["tourism"~"attraction|museum|gallery|zoo|theme_park|viewpoint|aquarium|artwork"]($bbox);nwr["historic"]($bbox);nwr["leisure"~"park|garden|nature_reserve|beach_resort"]($bbox);nwr["natural"~"beach|cave|peak|waterfall"]($bbox);nwr["amenity"~"restaurant|cafe|bar|pub"]($bbox);"""
         }
-        val query = """[out:json][timeout:20];($selectors);out center tags;"""
+        val query = """[out:json][timeout:15][maxsize:134217728];($selectors);out center;"""
         var lastError: Exception? = null
         for (endpoint in endpoints) {
             try {
                 val connection = (URL(endpoint).openConnection() as HttpURLConnection).apply {
                     requestMethod = "POST"
                     connectTimeout = 12_000
-                    readTimeout = 25_000
+                    readTimeout = 18_000
                     doOutput = true
                     setRequestProperty("Content-Type", "application/x-www-form-urlencoded; charset=UTF-8")
                     setRequestProperty("User-Agent", "CameraTranslator-TouristExplorer/1.3")
