@@ -34,11 +34,16 @@ import org.maplibre.android.geometry.LatLng
 import org.maplibre.android.maps.MapLibreMap
 import org.maplibre.android.maps.MapView
 import org.maplibre.android.maps.Style
+import org.maplibre.android.style.layers.CircleLayer
 import org.maplibre.android.style.layers.SymbolLayer
 import org.maplibre.android.style.layers.PropertyFactory.iconImage
 import org.maplibre.android.style.layers.PropertyFactory.iconAllowOverlap
 import org.maplibre.android.style.layers.PropertyFactory.iconIgnorePlacement
 import org.maplibre.android.style.layers.PropertyFactory.iconSize
+import org.maplibre.android.style.layers.PropertyFactory.circleRadius
+import org.maplibre.android.style.layers.PropertyFactory.circleColor
+import org.maplibre.android.style.layers.PropertyFactory.circleStrokeColor
+import org.maplibre.android.style.layers.PropertyFactory.circleStrokeWidth
 import org.maplibre.android.style.sources.GeoJsonSource
 import org.maplibre.geojson.Feature
 import org.maplibre.geojson.FeatureCollection
@@ -359,13 +364,15 @@ class TouristExplorerActivity : AppCompatActivity(), LocationListener {
         val root = findViewById<FrameLayout>(android.R.id.content)
         if (card.width == 0 || card.height == 0) { card.post { positionPlacePopup() }; return }
         val margin = dp(12)
-        val x = (point.x - card.width / 2).coerceIn(margin, root.width - card.width - margin)
-        val y = (point.y - card.height - dp(30)).coerceIn(dp(70), root.height - card.height - dp(110))
+        val screenX = point.x.toInt()
+        val screenY = point.y.toInt()
+        val x = (screenX - card.width / 2).coerceIn(margin, root.width - card.width - margin)
+        val y = (screenY - card.height - dp(30)).coerceIn(dp(70), root.height - card.height - dp(110))
         (card.layoutParams as FrameLayout.LayoutParams).apply {
             leftMargin = x; topMargin = y; gravity = Gravity.TOP or Gravity.START
         }.also { card.layoutParams = it }
         (pointer.layoutParams as FrameLayout.LayoutParams).apply {
-            leftMargin = (point.x - dp(8)).coerceIn(x + dp(18), x + card.width - dp(26))
+            leftMargin = (screenX - dp(8)).coerceIn(x + dp(18), x + card.width - dp(26))
             topMargin = (y + card.height - dp(6)).coerceAtMost(root.height - dp(24))
             gravity = Gravity.TOP or Gravity.START
         }.also { pointer.layoutParams = it }
