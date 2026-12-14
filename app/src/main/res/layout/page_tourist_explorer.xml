@@ -178,7 +178,7 @@
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="Show:"
+                    android:text="Show on map:"
                     android:textColor="@color/gold"
                     android:textSize="11sp"
                     android:textStyle="bold"
@@ -193,36 +193,7 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         app:singleLine="true"
-                        app:singleSelection="false">
-                        <com.google.android.material.chip.Chip
-                            android:id="@+id/showAttractions"
-                            style="@style/Widget.MaterialComponents.Chip.Filter"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:checked="true"
-                            android:text="Attractions" />
-                        <com.google.android.material.chip.Chip
-                            android:id="@+id/showNature"
-                            style="@style/Widget.MaterialComponents.Chip.Filter"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:checked="true"
-                            android:text="Nature" />
-                        <com.google.android.material.chip.Chip
-                            android:id="@+id/showFood"
-                            style="@style/Widget.MaterialComponents.Chip.Filter"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:checked="true"
-                            android:text="Food &amp; drink" />
-                        <com.google.android.material.chip.Chip
-                            android:id="@+id/showCulture"
-                            style="@style/Widget.MaterialComponents.Chip.Filter"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:checked="true"
-                            android:text="Culture" />
-                    </com.google.android.material.chip.ChipGroup>
+                        app:singleSelection="false" />
                 </HorizontalScrollView>
             </LinearLayout>
             <LinearLayout
