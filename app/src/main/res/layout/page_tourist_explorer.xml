@@ -167,6 +167,18 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:text="Culture" />
+                    <com.google.android.material.chip.Chip
+                        android:id="@+id/categoryHalal"
+                        style="@style/Widget.MaterialComponents.Chip.Choice"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="Halal food" />
+                    <com.google.android.material.chip.Chip
+                        android:id="@+id/categoryMosques"
+                        style="@style/Widget.MaterialComponents.Chip.Choice"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="Mosques" />
                 </com.google.android.material.chip.ChipGroup>
             </HorizontalScrollView>
             <LinearLayout
