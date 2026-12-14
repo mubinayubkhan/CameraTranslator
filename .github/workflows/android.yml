@@ -24,6 +24,6 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: CameraTranslator-v1.3.0
-          path: CameraTranslator-v1.2.2.apk
+          path: CameraTranslator-v1.3.0.apk
           if-no-files-found: error
           retention-days: 14
