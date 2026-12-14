@@ -72,11 +72,26 @@ class TouristExplorerActivity : AppCompatActivity(), LocationListener {
             mapLibreMap.uiSettings.isCompassEnabled = true
             mapLibreMap.uiSettings.isRotateGesturesEnabled = true
             mapLibreMap.uiSettings.isTiltGesturesEnabled = false
-            mapLibreMap.addOnCameraIdleListener { saveCameraPosition(mapLibreMap.cameraPosition) }
+
+            // Set a sensible camera immediately, before the first styled frame is shown.
+            mapLibreMap.moveCamera(
+                CameraUpdateFactory.newCameraPosition(
+                    CameraPosition.Builder()
+                        .target(LatLng(IBERIA_LATITUDE, IBERIA_LONGITUDE))
+                        .zoom(IBERIA_ZOOM)
+                        .build()
+                )
+            )
             mapLibreMap.setStyle(Style.Builder().fromUri(MAP_STYLE_URL)) { style ->
                 mapStyle = style
                 addLocationLayerIfPossible()
                 restoreCameraOrPrepareGps()
+                mapLibreMap.addOnCameraIdleListener {
+                    if (mapView.visibility == android.view.View.VISIBLE) {
+                        saveCameraPosition(mapLibreMap.cameraPosition)
+                    }
+                }
+                mapView.visibility = android.view.View.VISIBLE
                 checkLocationPermissionAndStart()
             }
         }
@@ -344,8 +359,8 @@ class TouristExplorerActivity : AppCompatActivity(), LocationListener {
     }
 
     companion object {
-        // Temporary demo style for Milestone 1 only; choose a production tile provider before release.
-        private const val MAP_STYLE_URL = "https://demotiles.maplibre.org/style.json"
+        // OpenFreeMap Liberty: detailed OpenStreetMap-based vector streets and labels.
+        private const val MAP_STYLE_URL = "https://tiles.openfreemap.org/styles/liberty"
         private const val PREFS_NAME = "tourist_explorer_preferences"
         private const val KEY_HAS_SAVED_CAMERA = "has_saved_camera"
         private const val KEY_LATITUDE = "last_map_latitude"
