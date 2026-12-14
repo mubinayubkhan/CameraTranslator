@@ -47,15 +47,27 @@ class TouristPlaceRepository {
                     readTimeout = 25_000
                     doOutput = true
                     setRequestProperty("Content-Type", "application/x-www-form-urlencoded; charset=UTF-8")
-                    setRequestProperty("User-Agent", "CameraTranslator-TouristExplorer/1.2")
+                    setRequestProperty("User-Agent", "CameraTranslator-TouristExplorer/1.3")
+                    setRequestProperty("Accept", "application/json")
                 }
                 try {
                     val body = "data=" + URLEncoder.encode(query, "UTF-8")
                     connection.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
                     val code = connection.responseCode
-                    if (code !in 200..299) throw IllegalStateException("Place service returned HTTP $code")
-                    val json = connection.inputStream.bufferedReader().use { it.readText() }
-                    return Result.success(parse(json))
+                    val stream = if (code in 200..299) connection.inputStream else connection.errorStream
+                    val responseBody = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
+                    if (code !in 200..299) {
+                        throw IllegalStateException("Place service HTTP $code: ${responseBody.take(180)}")
+                    }
+                    if (!responseBody.trimStart().startsWith("{")) {
+                        val detail = responseBody.replace(Regex("<[^>]*>"), " ")
+                            .replace(Regex("\\s+"), " ").trim().take(180)
+                        throw IllegalStateException(
+                            if (detail.isBlank()) "Place service returned an unexpected response"
+                            else "Place service returned an error: $detail"
+                        )
+                    }
+                    return Result.success(parse(responseBody))
                 } finally {
                     connection.disconnect()
                 }
@@ -67,7 +79,11 @@ class TouristPlaceRepository {
     }
 
     private fun parse(raw: String): List<TouristPlace> {
-        val elements = JSONObject(raw).optJSONArray("elements") ?: return emptyList()
+        val response = JSONObject(raw)
+        response.optString("remark").takeIf { it.isNotBlank() }?.let {
+            throw IllegalStateException("Place search could not complete: ${it.take(160)}")
+        }
+        val elements = response.optJSONArray("elements") ?: return emptyList()
         val results = ArrayList<TouristPlace>()
         for (i in 0 until elements.length()) {
             val item = elements.optJSONObject(i) ?: continue
