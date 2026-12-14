@@ -9,8 +9,8 @@ android {
         applicationId = "co.uk.cameratranslator"
         minSdk = 23
         targetSdk = 35
-        versionCode = 5
-        versionName = "1.1.3"
+        versionCode = 9
+        versionName = "1.2.2"
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
@@ -20,6 +20,7 @@ android {
 }
 dependencies {
     implementation("androidx.core:core-ktx:1.15.0")
+    implementation("org.maplibre.gl:android-sdk:13.8.0")
     implementation("androidx.appcompat:appcompat:1.7.0")
     implementation("com.google.android.material:material:1.12.0")
     val cameraX = "1.4.1"
