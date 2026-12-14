@@ -1,7 +1,7 @@
 name: Build Camera Translator APK
 on:
   push:
-    branches: [ "main" ]
+    branches: [ "main", "recovery/v1.1.3-build-58" ]
   workflow_dispatch:
 permissions:
   contents: read
