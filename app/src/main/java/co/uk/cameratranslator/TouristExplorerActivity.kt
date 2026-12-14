@@ -130,7 +130,7 @@ class TouristExplorerActivity : AppCompatActivity(), LocationListener {
         val north = bounds.latitudeNorth
         val west = bounds.longitudeWest
         val east = bounds.longitudeEast
-        if (north - south > 0.35 || east - west > 0.35) {
+        if (north - south > 0.18 || east - west > 0.18) {
             locationStatus.text = "Zoom in closer to explore a smaller area"
             return
         }
