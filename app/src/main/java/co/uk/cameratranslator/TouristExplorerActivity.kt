@@ -101,6 +101,20 @@ class TouristExplorerActivity : AppCompatActivity(), LocationListener {
                 }
             }
 
+        findViewById<com.google.android.material.chip.ChipGroup>(R.id.explorerVisibilityGroup)
+            .setOnCheckedStateChangeListener { group, _ ->
+                visibleGroups.clear()
+                if (group.findViewById<com.google.android.material.chip.Chip>(R.id.showAttractions).isChecked)
+                    visibleGroups.add("Attractions")
+                if (group.findViewById<com.google.android.material.chip.Chip>(R.id.showNature).isChecked)
+                    visibleGroups.add("Nature")
+                if (group.findViewById<com.google.android.material.chip.Chip>(R.id.showFood).isChecked)
+                    visibleGroups.add("Food & drink")
+                if (group.findViewById<com.google.android.material.chip.Chip>(R.id.showCulture).isChecked)
+                    visibleGroups.add("Culture")
+                if (discoveredPlaces.isNotEmpty()) updatePlacesSource()
+            }
+
         mapView.onCreate(savedInstanceState)
         mapView.getMapAsync { mapLibreMap ->
             map = mapLibreMap
