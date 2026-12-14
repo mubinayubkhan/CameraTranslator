@@ -6,9 +6,9 @@ import android.content.pm.PackageManager
 import android.location.Location
 import android.location.LocationListener
 import android.location.LocationManager
+import android.location.Geocoder
 import android.graphics.Bitmap
-import android.graphics.Canvas
-import android.graphics.Paint
+import android.graphics.BitmapFactory
 import android.graphics.Typeface
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
@@ -18,11 +18,14 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.os.Bundle
 import android.widget.TextView
+import android.widget.EditText
+import android.view.inputmethod.EditorInfo
 import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
 import com.google.android.material.card.MaterialCardView
 import com.google.gson.JsonObject
 import java.util.concurrent.Executors
+import java.util.Locale
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
@@ -40,6 +43,7 @@ import org.maplibre.android.style.layers.PropertyFactory.iconImage
 import org.maplibre.android.style.layers.PropertyFactory.iconAllowOverlap
 import org.maplibre.android.style.layers.PropertyFactory.iconIgnorePlacement
 import org.maplibre.android.style.layers.PropertyFactory.iconSize
+import org.maplibre.android.style.layers.PropertyFactory.iconAnchor
 import org.maplibre.android.style.layers.PropertyFactory.circleRadius
 import org.maplibre.android.style.layers.PropertyFactory.circleColor
 import org.maplibre.android.style.layers.PropertyFactory.circleStrokeColor
@@ -95,6 +99,15 @@ class TouristExplorerActivity : AppCompatActivity(), LocationListener {
             map?.animateCamera(CameraUpdateFactory.zoomOut())
         }
         findViewById<MaterialButton>(R.id.explorerSearchAreaButton).setOnClickListener { exploreVisibleArea() }
+        val locationSearch = findViewById<EditText>(R.id.explorerLocationSearchInput)
+        val locationSearchButton = findViewById<MaterialButton>(R.id.explorerLocationSearchButton)
+        locationSearchButton.setOnClickListener { searchForLocation() }
+        locationSearch.setOnEditorActionListener { _, actionId, _ ->
+            if (actionId == EditorInfo.IME_ACTION_SEARCH) {
+                searchForLocation()
+                true
+            } else false
+        }
         findViewById<com.google.android.material.chip.ChipGroup>(R.id.explorerCategoryGroup)
             .setOnCheckedStateChangeListener { _, checkedIds ->
                 selectedCategory = when (checkedIds.firstOrNull()) {
@@ -197,93 +210,66 @@ class TouristExplorerActivity : AppCompatActivity(), LocationListener {
         val style = mapStyle ?: return
         if (placesLayerReady) return
         try {
-            val icons = listOf("attraction", "historic", "park", "beach", "restaurant", "cafe", "pub", "museum", "halal", "mosque", "default")
-            icons.forEach { kind -> style.addImage("tourist-$kind", createPlaceMarker(kind)) }
+            // Use the supplied transparent WebP artwork as native MapLibre marker images.
+            val markerImages = listOf(
+                "tourist-attraction" to R.drawable.tourist_attraction,
+                "tourist-nature" to R.drawable.tourist_nature,
+                "tourist-food" to R.drawable.tourist_food,
+                "tourist-culture" to R.drawable.tourist_culture,
+                "tourist-halal" to R.drawable.tourist_halal,
+                "tourist-mosque" to R.drawable.tourist_mosque
+            )
+            markerImages.forEach { (imageId, resourceId) ->
+                val bitmap = BitmapFactory.decodeResource(resources, resourceId)
+                    ?: throw IllegalStateException("Could not load map marker $imageId")
+                style.addImage(imageId, bitmap)
+            }
             style.addSource(GeoJsonSource(PLACES_SOURCE_ID, FeatureCollection.fromFeatures(emptyArray())))
             style.addLayer(SymbolLayer(PLACES_LAYER_ID, PLACES_SOURCE_ID).withProperties(
-                iconImage("{marker_icon}"), iconSize(1.0f),
+                iconImage("{marker_icon}"), iconSize(0.42f), iconAnchor("bottom"),
                 iconAllowOverlap(true), iconIgnorePlacement(true)
             ))
             placesLayerReady = true
-        } catch (_: Exception) {
+        } catch (error: Exception) {
             locationStatus.text = "Map ready • place markers unavailable"
         }
     }
 
-    private fun createPlaceMarker(kind: String): Bitmap {
-        val bitmap = Bitmap.createBitmap(112, 112, Bitmap.Config.ARGB_8888)
-        val canvas = Canvas(bitmap)
-        val gold = Color.rgb(232, 199, 123)
-        val emerald = Color.rgb(12, 55, 43)
-        val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = emerald }
-        val outline = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = gold; style = Paint.Style.STROKE; strokeWidth = 6f
+    private fun searchForLocation() {
+        val input = findViewById<EditText>(R.id.explorerLocationSearchInput)
+        val button = findViewById<MaterialButton>(R.id.explorerLocationSearchButton)
+        val query = input.text.toString().trim()
+        if (query.isBlank()) {
+            input.error = "Enter a town, city or place"
+            return
         }
-        canvas.drawCircle(56f, 52f, 45f, fill)
-        canvas.drawCircle(56f, 52f, 45f, outline)
-        val icon = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = gold; style = Paint.Style.STROKE; strokeWidth = 6f
-            strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND
-        }
-        val solid = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = gold; style = Paint.Style.FILL }
-        fun line(x1: Float, y1: Float, x2: Float, y2: Float) = canvas.drawLine(x1, y1, x2, y2, icon)
-        when (kind) {
-            "cafe" -> {
-                canvas.drawRoundRect(34f, 43f, 72f, 72f, 5f, 5f, icon)
-                canvas.drawArc(67f, 48f, 88f, 68f, -90f, 180f, false, icon)
-                line(39f, 34f, 44f, 27f); line(53f, 34f, 58f, 27f)
-                line(31f, 79f, 79f, 79f)
+        button.isEnabled = false
+        locationStatus.text = "Finding $query…"
+        discoveryExecutor.execute {
+            val result = try {
+                if (!Geocoder.isPresent()) emptyList()
+                else Geocoder(this, Locale.getDefault()).getFromLocationName(query, 1).orEmpty()
+            } catch (_: Exception) {
+                emptyList()
             }
-            "pub" -> {
-                val path = android.graphics.Path().apply { moveTo(37f, 39f); lineTo(76f, 39f); lineTo(70f, 78f); lineTo(43f, 78f); close() }
-                canvas.drawPath(path, icon)
-                canvas.drawCircle(44f, 34f, 7f, solid); canvas.drawCircle(56f, 30f, 9f, solid); canvas.drawCircle(68f, 34f, 7f, solid)
-                line(50f, 50f, 50f, 68f); line(62f, 50f, 62f, 68f)
-            }
-            "restaurant" -> {
-                line(36f, 29f, 36f, 53f); line(27f, 29f, 27f, 44f); line(45f, 29f, 45f, 44f)
-                line(27f, 44f, 45f, 44f); line(36f, 53f, 36f, 80f)
-                line(75f, 29f, 75f, 80f); canvas.drawArc(60f, 28f, 82f, 58f, 0f, 180f, false, icon)
-            }
-            "park" -> {
-                canvas.drawCircle(43f, 43f, 15f, icon); canvas.drawCircle(65f, 42f, 16f, icon)
-                canvas.drawCircle(54f, 31f, 15f, icon); line(54f, 57f, 54f, 79f)
-                line(43f, 79f, 65f, 79f)
-            }
-            "beach" -> {
-                val canopy = android.graphics.Path().apply { moveTo(24f, 55f); quadTo(56f, 14f, 88f, 55f); close() }
-                canvas.drawPath(canopy, icon); line(56f, 54f, 56f, 82f)
-                line(56f, 82f, 70f, 82f); line(56f, 54f, 24f, 55f); line(56f, 54f, 88f, 55f)
-            }
-            "mosque" -> {
-                val dome = android.graphics.Path().apply {
-                    moveTo(34f, 49f); quadTo(56f, 16f, 78f, 49f); close()
+            runOnUiThread {
+                button.isEnabled = true
+                val destination = result.firstOrNull()
+                if (destination == null) {
+                    locationStatus.text = "Couldn't find that location • try adding the country"
+                    Toast.makeText(this, "Location not found. Try a more specific search.", Toast.LENGTH_LONG).show()
+                } else {
+                    val target = LatLng(destination.latitude, destination.longitude)
+                    map?.animateCamera(
+                        CameraUpdateFactory.newLatLngZoom(target, LOCATION_SEARCH_ZOOM)
+                    )
+                    val label = destination.featureName
+                        ?: destination.locality
+                        ?: query
+                    locationStatus.text = "Showing $label • tap Explore this area to find places"
                 }
-                canvas.drawPath(dome, icon)
-                line(31f, 51f, 81f, 51f); line(34f, 52f, 34f, 78f)
-                line(78f, 52f, 78f, 78f); line(29f, 79f, 83f, 79f)
-                line(56f, 17f, 56f, 9f); line(50f, 12f, 62f, 12f)
-                canvas.drawRoundRect(51f, 59f, 61f, 79f, 4f, 4f, icon)
-            }
-            "halal" -> {
-                canvas.drawCircle(56f, 53f, 25f, icon)
-                val crescent = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = emerald; style = Paint.Style.FILL }
-                canvas.drawCircle(66f, 43f, 17f, crescent)
-                canvas.drawCircle(72f, 34f, 3f, solid)
-                line(39f, 75f, 73f, 75f)
-            }
-            "museum", "historic" -> {
-                val roof = android.graphics.Path().apply { moveTo(25f, 42f); lineTo(56f, 25f); lineTo(87f, 42f); close() }
-                canvas.drawPath(roof, icon); line(29f, 46f, 83f, 46f); line(30f, 76f, 82f, 76f)
-                listOf(38f, 51f, 64f, 77f).forEach { x -> line(x, 47f, x, 74f) }
-            }
-            else -> {
-                val roof = android.graphics.Path().apply { moveTo(27f, 48f); lineTo(56f, 27f); lineTo(85f, 48f) }
-                canvas.drawPath(roof, icon); canvas.drawRoundRect(33f, 47f, 79f, 78f, 3f, 3f, icon)
-                line(45f, 78f, 45f, 57f); line(56f, 78f, 56f, 57f); line(67f, 78f, 67f, 57f)
             }
         }
-        return bitmap
     }
 
     private fun markerIcon(place: TouristPlace): String {
@@ -292,16 +278,14 @@ class TouristExplorerActivity : AppCompatActivity(), LocationListener {
         return when {
             category.contains("mosque") || category.contains("islamic") -> "tourist-mosque"
             category.contains("halal") -> "tourist-halal"
-            category.contains("cafe") -> "tourist-cafe"
-            category.contains("pub") || category.contains("bar") -> "tourist-pub"
-            category.contains("restaurant") || category.contains("fast food") -> "tourist-restaurant"
-            category.contains("beach") -> "tourist-beach"
-            category.contains("park") || category.contains("garden") || category.contains("nature") ||
-                category.contains("wood") -> "tourist-park"
-            category.contains("historic") || name.contains("castle") || name.contains("church") ||
-                name.contains("cathedral") || name.contains("fort") -> "tourist-historic"
-            category.contains("museum") || category.contains("gallery") || category.contains("arts centre") ->
-                "tourist-museum"
+            category.contains("cafe") || category.contains("pub") || category.contains("bar") ||
+                category.contains("restaurant") || category.contains("fast food") ||
+                category.contains("food") -> "tourist-food"
+            category.contains("beach") || category.contains("park") || category.contains("garden") ||
+                category.contains("nature") || category.contains("wood") -> "tourist-nature"
+            category.contains("historic") || category.contains("museum") || category.contains("gallery") ||
+                category.contains("arts centre") || name.contains("castle") || name.contains("church") ||
+                name.contains("cathedral") || name.contains("fort") -> "tourist-culture"
             else -> "tourist-attraction"
         }
     }
@@ -816,5 +800,6 @@ class TouristExplorerActivity : AppCompatActivity(), LocationListener {
         private const val IBERIA_LONGITUDE = -5.5
         private const val IBERIA_ZOOM = 5.2
         private const val GPS_ZOOM = 14.5
+        private const val LOCATION_SEARCH_ZOOM = 13.5
     }
 }
