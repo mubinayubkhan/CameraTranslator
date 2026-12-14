@@ -74,9 +74,9 @@
         android:layout_marginStart="14dp"
         android:layout_marginTop="84dp"
         android:layout_marginEnd="14dp"
-        app:cardBackgroundColor="#F5032F25"
+        app:cardBackgroundColor="#F51B493B"
         app:cardCornerRadius="14dp"
-        app:strokeColor="#80D6B56D"
+        app:strokeColor="#B8D6B56D"
         app:strokeWidth="1dp">
         <LinearLayout
             android:layout_width="match_parent"
@@ -98,7 +98,7 @@
                 android:inputType="textCapSentences"
                 android:singleLine="true"
                 android:textColor="@color/ivory"
-                android:textColorHint="#B8CFC5"
+                android:textColorHint="#D0E1D8"
                 android:textSize="14sp" />
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/explorerLocationSearchButton"
