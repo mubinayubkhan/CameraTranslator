@@ -102,6 +102,8 @@ class TouristExplorerActivity : AppCompatActivity(), LocationListener {
                     R.id.categoryNature -> "Nature"
                     R.id.categoryFood -> "Food & drink"
                     R.id.categoryCulture -> "Culture"
+                    R.id.categoryHalal -> "Halal food"
+                    R.id.categoryMosques -> "Mosques"
                     else -> "All"
                 }
             }
@@ -195,7 +197,7 @@ class TouristExplorerActivity : AppCompatActivity(), LocationListener {
         val style = mapStyle ?: return
         if (placesLayerReady) return
         try {
-            val icons = listOf("attraction", "historic", "park", "beach", "restaurant", "cafe", "pub", "museum", "default")
+            val icons = listOf("attraction", "historic", "park", "beach", "restaurant", "cafe", "pub", "museum", "halal", "mosque", "default")
             icons.forEach { kind -> style.addImage("tourist-$kind", createPlaceMarker(kind)) }
             style.addSource(GeoJsonSource(PLACES_SOURCE_ID, FeatureCollection.fromFeatures(emptyArray())))
             style.addLayer(SymbolLayer(PLACES_LAYER_ID, PLACES_SOURCE_ID).withProperties(
@@ -253,6 +255,23 @@ class TouristExplorerActivity : AppCompatActivity(), LocationListener {
                 canvas.drawPath(canopy, icon); line(56f, 54f, 56f, 82f)
                 line(56f, 82f, 70f, 82f); line(56f, 54f, 24f, 55f); line(56f, 54f, 88f, 55f)
             }
+            "mosque" -> {
+                val dome = android.graphics.Path().apply {
+                    moveTo(34f, 49f); quadTo(56f, 16f, 78f, 49f); close()
+                }
+                canvas.drawPath(dome, icon)
+                line(31f, 51f, 81f, 51f); line(34f, 52f, 34f, 78f)
+                line(78f, 52f, 78f, 78f); line(29f, 79f, 83f, 79f)
+                line(56f, 17f, 56f, 9f); line(50f, 12f, 62f, 12f)
+                canvas.drawRoundRect(51f, 59f, 61f, 79f, 4f, 4f, icon)
+            }
+            "halal" -> {
+                canvas.drawCircle(56f, 53f, 25f, icon)
+                val crescent = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = emerald; style = Paint.Style.FILL }
+                canvas.drawCircle(66f, 43f, 17f, crescent)
+                canvas.drawCircle(72f, 34f, 3f, solid)
+                line(39f, 75f, 73f, 75f)
+            }
             "museum", "historic" -> {
                 val roof = android.graphics.Path().apply { moveTo(25f, 42f); lineTo(56f, 25f); lineTo(87f, 42f); close() }
                 canvas.drawPath(roof, icon); line(29f, 46f, 83f, 46f); line(30f, 76f, 82f, 76f)
@@ -271,6 +290,8 @@ class TouristExplorerActivity : AppCompatActivity(), LocationListener {
         val name = place.name.lowercase()
         val category = place.category.lowercase()
         return when {
+            category.contains("mosque") || category.contains("islamic") -> "tourist-mosque"
+            category.contains("halal") -> "tourist-halal"
             category.contains("cafe") -> "tourist-cafe"
             category.contains("pub") || category.contains("bar") -> "tourist-pub"
             category.contains("restaurant") || category.contains("fast food") -> "tourist-restaurant"
@@ -286,6 +307,8 @@ class TouristExplorerActivity : AppCompatActivity(), LocationListener {
     }
 
     private fun displayGroup(place: TouristPlace): String = when (markerIcon(place)) {
+        "tourist-mosque" -> "Mosques"
+        "tourist-halal" -> "Halal food"
         "tourist-cafe" -> "Cafés"
         "tourist-pub" -> "Pubs"
         "tourist-restaurant" -> "Restaurants"
@@ -390,6 +413,20 @@ class TouristExplorerActivity : AppCompatActivity(), LocationListener {
             content.addView(TextView(this).apply {
                 text = place.address; setTextColor(Color.rgb(220, 230, 222))
                 textSize = 12f; setPadding(0, dp(4), 0, dp(2)); maxLines = 2
+            })
+        }
+        place.halalStatus?.let { status ->
+            content.addView(TextView(this).apply {
+                text = if (status == "only") "Halal only" else "Halal options available"
+                setTextColor(Color.rgb(232, 199, 123)); textSize = 12f
+                typeface = Typeface.DEFAULT_BOLD; setPadding(0, dp(5), 0, dp(2))
+            })
+        }
+        place.cuisine?.let { cuisine ->
+            content.addView(TextView(this).apply {
+                text = "Cuisine: " + cuisine.split(';').joinToString(", ") { it.trim().replace('_', ' ') }
+                setTextColor(Color.rgb(220, 230, 222)); textSize = 12f
+                setPadding(0, dp(3), 0, dp(2)); maxLines = 2
             })
         }
         if (place.description.isNotBlank() && place.description != place.category) {
