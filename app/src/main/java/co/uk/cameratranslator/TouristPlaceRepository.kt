@@ -1,9 +1,9 @@
 package co.uk.cameratranslator
 
+import org.json.JSONArray
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
-import java.net.URLEncoder
 
 data class TouristPlace(
     val id: String,
@@ -15,74 +15,68 @@ data class TouristPlace(
     val website: String?
 )
 
-/**
- * Small-area OpenStreetMap discovery client. Public Overpass servers are best-effort;
- * callers should cache results and avoid repeated automatic requests.
- */
+/** Routes place discovery through our secure Cloudflare Worker. */
 class TouristPlaceRepository {
-    private val endpoints = listOf(
-        "https://overpass-api.de/api/interpreter",
-        "https://overpass.kumi.systems/api/interpreter"
-    )
-
     fun search(
         south: Double, west: Double, north: Double, east: Double,
         category: String
     ): Result<List<TouristPlace>> {
-        val bbox = "$south,$west,$north,$east"
-        val selectors = when (category) {
-            "Attractions" -> """nwr["tourism"~"attraction|museum|gallery|zoo|theme_park|viewpoint|aquarium|artwork"]($bbox);nwr["historic"]($bbox);"""
-            "Nature" -> """nwr["leisure"~"park|garden|nature_reserve|beach_resort"]($bbox);nwr["natural"~"beach|cave|peak|waterfall"]($bbox);"""
-            "Food & drink" -> """nwr["amenity"~"restaurant|cafe|bar|pub|food_court"]($bbox);"""
-            "Culture" -> """nwr["historic"]($bbox);nwr["tourism"~"museum|gallery|artwork"]($bbox);"""
-            else -> """nwr["tourism"~"attraction|museum|gallery|zoo|theme_park|viewpoint|aquarium|artwork"]($bbox);nwr["historic"]($bbox);nwr["leisure"~"park|garden|nature_reserve|beach_resort"]($bbox);nwr["natural"~"beach|cave|peak|waterfall"]($bbox);nwr["amenity"~"restaurant|cafe|bar|pub"]($bbox);"""
-        }
-        val query = """[out:json][timeout:25];($selectors);out center;"""
-        var lastError: Exception? = null
-        for (endpoint in endpoints) {
-            try {
-                val connection = (URL(endpoint).openConnection() as HttpURLConnection).apply {
-                    requestMethod = "POST"
-                    connectTimeout = 12_000
-                    readTimeout = 28_000
-                    doOutput = true
-                    setRequestProperty("Content-Type", "application/x-www-form-urlencoded; charset=UTF-8")
-                    setRequestProperty("User-Agent", "CameraTranslator-TouristExplorer/1.3")
-                    setRequestProperty("Accept", "application/json")
-                }
-                try {
-                    val body = "data=" + URLEncoder.encode(query, "UTF-8")
-                    connection.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
-                    val code = connection.responseCode
-                    val stream = if (code in 200..299) connection.inputStream else connection.errorStream
-                    val responseBody = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
-                    if (code !in 200..299) {
-                        throw IllegalStateException("Place service HTTP $code: ${responseBody.take(1400)}")
-                    }
-                    if (!responseBody.trimStart().startsWith("{")) {
-                        val detail = responseBody.replace(Regex("<[^>]*>"), " ")
-                            .replace(Regex("\\s+"), " ").trim().take(1400)
-                        throw IllegalStateException(
-                            if (detail.isBlank()) "Place service returned an unexpected response"
-                            else "Place service returned an error: $detail"
-                        )
-                    }
-                    return Result.success(parse(responseBody))
-                } finally {
-                    connection.disconnect()
-                }
-            } catch (e: Exception) {
-                lastError = e
+        var connection: HttpURLConnection? = null
+        return try {
+            val payload = JSONObject().apply {
+                put("bbox", JSONArray().put(south).put(west).put(north).put(east))
+                put("category", category)
             }
+            connection = (URL(WORKER_URL).openConnection() as HttpURLConnection).apply {
+                requestMethod = "POST"
+                connectTimeout = 12_000
+                readTimeout = 35_000
+                doOutput = true
+                setRequestProperty("Content-Type", "application/json; charset=UTF-8")
+                setRequestProperty("Accept", "application/json")
+            }
+            connection.outputStream.use { it.write(payload.toString().toByteArray(Charsets.UTF_8)) }
+
+            val status = connection.responseCode
+            val stream = if (status in 200..299) connection.inputStream else connection.errorStream
+            val responseBody = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
+            val response = try {
+                JSONObject(responseBody)
+            } catch (_: Exception) {
+                throw IllegalStateException(
+                    if (responseBody.isBlank()) "Place service returned an empty response"
+                    else "Place service returned an unexpected response: ${responseBody.take(500)}"
+                )
+            }
+
+            if (status !in 200..299) {
+                val message = response.optString("message").takeIf { it.isNotBlank() }
+                    ?: response.optString("error").takeIf { it.isNotBlank() }
+                    ?: "HTTP $status"
+                throw IllegalStateException("Place search failed: $message")
+            }
+
+            response.optString("error").takeIf { it.isNotBlank() }?.let { error ->
+                val detail = response.optString("message")
+                throw IllegalStateException(
+                    if (detail.isNotBlank()) "Place search failed: $detail"
+                    else "Place search failed: $error"
+                )
+            }
+
+            Result.success(parse(response))
+        } catch (e: Exception) {
+            Result.failure(
+                if (e is java.net.SocketTimeoutException)
+                    IllegalStateException("Place search timed out. Please try again.")
+                else e
+            )
+        } finally {
+            connection?.disconnect()
         }
-        return Result.failure(lastError ?: IllegalStateException("Place search unavailable"))
     }
 
-    private fun parse(raw: String): List<TouristPlace> {
-        val response = JSONObject(raw)
-        response.optString("remark").takeIf { it.isNotBlank() }?.let {
-            throw IllegalStateException("Place search could not complete: ${it.take(1200)}")
-        }
+    private fun parse(response: JSONObject): List<TouristPlace> {
         val elements = response.optJSONArray("elements") ?: return emptyList()
         val results = ArrayList<TouristPlace>()
         for (i in 0 until elements.length()) {
@@ -90,20 +84,29 @@ class TouristPlaceRepository {
             val tags = item.optJSONObject("tags") ?: continue
             val name = tags.optString("name").trim()
             if (name.isBlank()) continue
+
             val center = item.optJSONObject("center")
-            val lat = if (item.has("lat")) item.optDouble("lat", Double.NaN) else center?.optDouble("lat", Double.NaN) ?: Double.NaN
-            val lon = if (item.has("lon")) item.optDouble("lon", Double.NaN) else center?.optDouble("lon", Double.NaN) ?: Double.NaN
+            val lat = if (item.has("lat")) item.optDouble("lat", Double.NaN)
+                else center?.optDouble("lat", Double.NaN) ?: Double.NaN
+            val lon = if (item.has("lon")) item.optDouble("lon", Double.NaN)
+                else center?.optDouble("lon", Double.NaN) ?: Double.NaN
             if (!lat.isFinite() || !lon.isFinite()) continue
+
             val category = when {
                 tags.has("historic") -> "Historic site"
-                tags.has("tourism") -> tags.optString("tourism").replace('_', ' ').replaceFirstChar { it.uppercase() }
-                tags.has("leisure") -> tags.optString("leisure").replace('_', ' ').replaceFirstChar { it.uppercase() }
-                tags.has("natural") -> tags.optString("natural").replace('_', ' ').replaceFirstChar { it.uppercase() }
-                else -> tags.optString("amenity").replace('_', ' ').replaceFirstChar { it.uppercase() }
+                tags.has("tourism") -> tags.optString("tourism").replace('_', ' ')
+                    .replaceFirstChar { it.uppercase() }
+                tags.has("leisure") -> tags.optString("leisure").replace('_', ' ')
+                    .replaceFirstChar { it.uppercase() }
+                tags.has("natural") -> tags.optString("natural").replace('_', ' ')
+                    .replaceFirstChar { it.uppercase() }
+                else -> tags.optString("amenity").replace('_', ' ')
+                    .replaceFirstChar { it.uppercase() }
             }
             val description = listOf("description", "short_description", "addr:street")
                 .firstNotNullOfOrNull { key -> tags.optString(key).takeIf { it.isNotBlank() } }
                 ?: category
+
             results.add(
                 TouristPlace(
                     id = "${item.optString("type")}/${item.optLong("id")}",
@@ -117,5 +120,10 @@ class TouristPlaceRepository {
             )
         }
         return results.distinctBy { it.id }.sortedBy { it.name.lowercase() }
+    }
+
+    companion object {
+        private const val WORKER_URL =
+            "https://camera-translator-tourist-api.mubin-ayub-khan.workers.dev"
     }
 }
