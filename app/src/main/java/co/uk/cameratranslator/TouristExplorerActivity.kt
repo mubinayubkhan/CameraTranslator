@@ -184,8 +184,9 @@ class TouristExplorerActivity : AppCompatActivity(), LocationListener {
             ?.setGeoJson(FeatureCollection.fromFeatures(features))
     }
 
-    private fun showPlaceAt(screenPoint: android.graphics.PointF) {
+    private fun showPlaceAt(location: LatLng) {
         val currentMap = map ?: return
+        val screenPoint = currentMap.projection.toScreenLocation(location)
         val nearest = discoveredPlaces.map { place ->
             val pixel = currentMap.projection.toScreenLocation(LatLng(place.latitude, place.longitude))
             val distance = kotlin.math.hypot(
