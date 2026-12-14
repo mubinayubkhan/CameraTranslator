@@ -1,6 +1,6 @@
 const CACHE_TTL_SECONDS = 3600;
 const MAX_SPAN_DEGREES = 0.18;
-const ALLOWED_CATEGORIES = new Set(["All", "Attractions", "Nature", "Food & drink", "Culture"]);
+const ALLOWED_CATEGORIES = new Set(["All", "Attractions", "Nature", "Food & drink", "Culture", "Halal food", "Mosques"]);
 
 function json(body, status = 200, extraHeaders = {}) {
   return new Response(JSON.stringify(body), {
@@ -22,9 +22,11 @@ function queryFor(box, category) {
   const selectors = {
     Attractions: `nwr["tourism"~"attraction|museum|gallery|zoo|theme_park|viewpoint|aquarium|artwork"](${bbox});nwr["historic"](${bbox});`,
     Nature: `nwr["leisure"~"park|garden|nature_reserve|beach_resort"](${bbox});nwr["natural"~"beach|cave|peak|waterfall"](${bbox});`,
-    "Food & drink": `nwr["amenity"~"restaurant|cafe|bar|pub|food_court"](${bbox});`,
+    "Food & drink": `nwr["amenity"~"restaurant|cafe|bar|pub|food_court"](${bbox});nwr["diet:halal"~"yes|only"](${bbox});`,
+    "Halal food": `nwr["diet:halal"~"yes|only"](${bbox});`,
+    Mosques: `nwr["amenity"="place_of_worship"]["religion"="muslim"](${bbox});nwr["building"="mosque"](${bbox});`,
     Culture: `nwr["historic"](${bbox});nwr["tourism"~"museum|gallery|artwork"](${bbox});`,
-    All: `nwr["tourism"~"attraction|museum|gallery|zoo|theme_park|viewpoint|aquarium|artwork"](${bbox});nwr["historic"](${bbox});nwr["leisure"~"park|garden|nature_reserve|beach_resort"](${bbox});nwr["natural"~"beach|cave|peak|waterfall"](${bbox});nwr["amenity"~"restaurant|cafe|bar|pub"](${bbox});`,
+    All: `nwr["tourism"~"attraction|museum|gallery|zoo|theme_park|viewpoint|aquarium|artwork"](${bbox});nwr["historic"](${bbox});nwr["leisure"~"park|garden|nature_reserve|beach_resort"](${bbox});nwr["natural"~"beach|cave|peak|waterfall"](${bbox});nwr["amenity"~"restaurant|cafe|bar|pub"](${bbox});nwr["diet:halal"~"yes|only"](${bbox});nwr["amenity"="place_of_worship"]["religion"="muslim"](${bbox});nwr["building"="mosque"](${bbox});`,
   };
   return `[out:json][timeout:25];(${selectors[category]});out center;`;
 }
