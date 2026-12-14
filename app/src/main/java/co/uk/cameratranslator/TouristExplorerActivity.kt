@@ -6,10 +6,21 @@ import android.content.pm.PackageManager
 import android.location.Location
 import android.location.LocationListener
 import android.location.LocationManager
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.Typeface
+import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
+import android.view.Gravity
+import android.view.View
+import android.widget.FrameLayout
+import android.widget.LinearLayout
 import android.os.Bundle
 import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
+import com.google.android.material.card.MaterialCardView
 import com.google.gson.JsonObject
 import java.util.concurrent.Executors
 import androidx.appcompat.app.AppCompatActivity
@@ -23,11 +34,11 @@ import org.maplibre.android.geometry.LatLng
 import org.maplibre.android.maps.MapLibreMap
 import org.maplibre.android.maps.MapView
 import org.maplibre.android.maps.Style
-import org.maplibre.android.style.layers.CircleLayer
-import org.maplibre.android.style.layers.PropertyFactory.circleColor
-import org.maplibre.android.style.layers.PropertyFactory.circleRadius
-import org.maplibre.android.style.layers.PropertyFactory.circleStrokeColor
-import org.maplibre.android.style.layers.PropertyFactory.circleStrokeWidth
+import org.maplibre.android.style.layers.SymbolLayer
+import org.maplibre.android.style.layers.PropertyFactory.iconImage
+import org.maplibre.android.style.layers.PropertyFactory.iconAllowOverlap
+import org.maplibre.android.style.layers.PropertyFactory.iconIgnorePlacement
+import org.maplibre.android.style.layers.PropertyFactory.iconSize
 import org.maplibre.android.style.sources.GeoJsonSource
 import org.maplibre.geojson.Feature
 import org.maplibre.geojson.FeatureCollection
@@ -53,6 +64,10 @@ class TouristExplorerActivity : AppCompatActivity(), LocationListener {
     private var selectedCategory = "All"
     private var discoveredPlaces: List<TouristPlace> = emptyList()
     private var placesLayerReady = false
+    private var visibleGroups = mutableSetOf("Attractions", "Nature", "Food & drink", "Culture")
+    private var placePopup: View? = null
+    private var popupPointer: View? = null
+    private var selectedPlace: TouristPlace? = null
 
     private val preferences by lazy {
         getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -110,6 +125,7 @@ class TouristExplorerActivity : AppCompatActivity(), LocationListener {
                 mapLibreMap.addOnCameraIdleListener {
                     if (mapView.visibility == android.view.View.VISIBLE) {
                         saveCameraPosition(mapLibreMap.cameraPosition)
+                        positionPlacePopup()
                     }
                 }
                 mapView.visibility = android.view.View.VISIBLE
@@ -162,10 +178,16 @@ class TouristExplorerActivity : AppCompatActivity(), LocationListener {
         val style = mapStyle ?: return
         if (placesLayerReady) return
         try {
+            val icons = linkedMapOf(
+                "attraction" to "★", "historic" to "H", "nature" to "♣",
+                "restaurant" to "R", "cafe" to "C", "pub" to "P",
+                "culture" to "♪", "default" to "•"
+            )
+            icons.forEach { (key, glyph) -> style.addImage("tourist-$key", createPlaceMarker(glyph)) }
             style.addSource(GeoJsonSource(PLACES_SOURCE_ID, FeatureCollection.fromFeatures(emptyArray())))
-            style.addLayer(CircleLayer(PLACES_LAYER_ID, PLACES_SOURCE_ID).withProperties(
-                circleRadius(7f), circleColor("#D6B56D"),
-                circleStrokeColor("#173F32"), circleStrokeWidth(2.5f)
+            style.addLayer(SymbolLayer(PLACES_LAYER_ID, PLACES_SOURCE_ID).withProperties(
+                iconImage("{marker_icon}"), iconSize(1.0f),
+                iconAllowOverlap(true), iconIgnorePlacement(true)
             ))
             placesLayerReady = true
         } catch (_: Exception) {
@@ -173,49 +195,176 @@ class TouristExplorerActivity : AppCompatActivity(), LocationListener {
         }
     }
 
+    private fun createPlaceMarker(glyph: String): Bitmap {
+        val bitmap = Bitmap.createBitmap(112, 112, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+        val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(214, 181, 109) }
+        val outline = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.rgb(23, 63, 50); style = Paint.Style.STROKE; strokeWidth = 9f
+        }
+        canvas.drawCircle(56f, 52f, 43f, fill)
+        canvas.drawCircle(56f, 52f, 43f, outline)
+        val text = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.rgb(23, 63, 50); textSize = 43f
+            typeface = Typeface.create("sans-serif", Typeface.BOLD); textAlign = Paint.Align.CENTER
+        }
+        canvas.drawText(glyph, 56f, 67f, text)
+        return bitmap
+    }
+
+    private fun markerIcon(place: TouristPlace): String {
+        val name = place.name.lowercase()
+        val category = place.category.lowercase()
+        return when {
+            category.contains("restaurant") -> "tourist-restaurant"
+            category.contains("cafe") -> "tourist-cafe"
+            category.contains("pub") || category.contains("bar") -> "tourist-pub"
+            category.contains("park") || category.contains("garden") || category.contains("nature") ||
+                category.contains("beach") || category.contains("waterfall") -> "tourist-nature"
+            category.contains("historic") || name.contains("castle") || name.contains("church") ||
+                name.contains("cathedral") -> "tourist-historic"
+            category.contains("museum") || category.contains("gallery") || category.contains("culture") ||
+                category.contains("art") -> "tourist-culture"
+            category.contains("attraction") || category.contains("viewpoint") ||
+                category.contains("zoo") || category.contains("aquarium") -> "tourist-attraction"
+            else -> "tourist-default"
+        }
+    }
+
+    private fun displayGroup(place: TouristPlace): String {
+        val icon = markerIcon(place)
+        return when (icon) {
+            "tourist-restaurant", "tourist-cafe", "tourist-pub" -> "Food & drink"
+            "tourist-nature" -> "Nature"
+            "tourist-historic", "tourist-culture" -> "Culture"
+            else -> "Attractions"
+        }
+    }
+
     private fun updatePlacesSource() {
         if (!placesLayerReady) addPlacesLayerIfPossible()
-        val features = discoveredPlaces.map { place ->
+        val features = discoveredPlaces.filter { displayGroup(it) in visibleGroups }.map { place ->
             val properties = JsonObject().apply {
                 addProperty("place_id", place.id)
                 addProperty("name", place.name)
                 addProperty("category", place.category)
                 addProperty("description", place.description)
+                addProperty("marker_icon", markerIcon(place))
             }
             Feature.fromGeometry(Point.fromLngLat(place.longitude, place.latitude), properties)
         }
         (mapStyle?.getSource(PLACES_SOURCE_ID) as? GeoJsonSource)
             ?.setGeoJson(FeatureCollection.fromFeatures(features))
+        dismissPlacePopup()
+        locationStatus.text = "${features.size} of ${discoveredPlaces.size} places shown • adjust filters below"
     }
 
     private fun showPlaceAt(location: LatLng) {
         val currentMap = map ?: return
         val screenPoint = currentMap.projection.toScreenLocation(location)
-        val nearest = discoveredPlaces.map { place ->
+        val nearest = discoveredPlaces.filter { displayGroup(it) in visibleGroups }.map { place ->
             val pixel = currentMap.projection.toScreenLocation(LatLng(place.latitude, place.longitude))
             val distance = kotlin.math.hypot(
                 (pixel.x - screenPoint.x).toDouble(), (pixel.y - screenPoint.y).toDouble()
             )
             place to distance
-        }.filter { it.second < 42.0 }.minByOrNull { it.second }?.first ?: return
-        val message = buildString {
-            append(nearest.category)
-            if (nearest.description.isNotBlank()) append("\n\n").append(nearest.description)
-            append("\n\nOpenStreetMap contributor data")
+        }.filter { it.second < 48.0 }.minByOrNull { it.second }?.first
+        if (nearest != null) showPlacePopup(nearest) else dismissPlacePopup()
+    }
+
+    private fun showPlacePopup(place: TouristPlace) {
+        dismissPlacePopup()
+        selectedPlace = place
+        val root = findViewById<FrameLayout>(android.R.id.content)
+        val card = MaterialCardView(this).apply {
+            radius = dp(18).toFloat()
+            setCardBackgroundColor(Color.rgb(12, 55, 43))
+            strokeColor = Color.rgb(214, 181, 109)
+            strokeWidth = dp(1)
+            cardElevation = dp(12).toFloat()
+            isClickable = true
         }
-        val dialog = AlertDialog.Builder(this).setTitle(nearest.name).setMessage(message)
-            .setPositiveButton("Close", null)
-        nearest.website?.let { url ->
-            dialog.setNeutralButton("Website") { _, _ ->
-                try {
-                    startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url)))
-                } catch (_: Exception) {
-                    Toast.makeText(this, "Website could not be opened", Toast.LENGTH_SHORT).show()
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(13), dp(16), dp(12))
+        }
+        content.addView(TextView(this).apply {
+            text = place.name; setTextColor(Color.rgb(247, 243, 228))
+            textSize = 17f; typeface = Typeface.DEFAULT_BOLD; maxLines = 2
+        })
+        content.addView(TextView(this).apply {
+            text = place.category; setTextColor(Color.rgb(214, 181, 109))
+            textSize = 12f; setPadding(0, dp(4), 0, dp(7))
+        })
+        content.addView(TextView(this).apply {
+            text = place.description.takeIf { it.isNotBlank() && it != place.category }
+                ?: "OpenStreetMap contributor data"
+            setTextColor(Color.rgb(220, 230, 222)); textSize = 13f; maxLines = 3
+        })
+        val actions = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.END
+            setPadding(0, dp(8), 0, 0)
+        }
+        place.website?.let { url ->
+            actions.addView(TextView(this).apply {
+                text = "WEBSITE"; setTextColor(Color.rgb(214, 181, 109))
+                textSize = 12f; typeface = Typeface.DEFAULT_BOLD
+                setPadding(dp(8), dp(8), dp(12), dp(6))
+                setOnClickListener {
+                    try { startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url))) }
+                    catch (_: Exception) { Toast.makeText(this@TouristExplorerActivity, "Website could not be opened", Toast.LENGTH_SHORT).show() }
                 }
+            })
+        }
+        actions.addView(TextView(this).apply {
+            text = "CLOSE"; setTextColor(Color.rgb(214, 181, 109))
+            textSize = 12f; typeface = Typeface.DEFAULT_BOLD
+            setPadding(dp(12), dp(8), dp(4), dp(6))
+            setOnClickListener { dismissPlacePopup() }
+        })
+        content.addView(actions)
+        card.addView(content)
+        val pointer = View(this).apply {
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL; setColor(Color.rgb(214, 181, 109))
+                setStroke(dp(2), Color.rgb(23, 63, 50))
             }
         }
-        dialog.show()
+        root.addView(card, FrameLayout.LayoutParams(minOf(resources.displayMetrics.widthPixels - dp(40), dp(310)), FrameLayout.LayoutParams.WRAP_CONTENT))
+        root.addView(pointer, FrameLayout.LayoutParams(dp(16), dp(16)))
+        placePopup = card; popupPointer = pointer
+        positionPlacePopup()
     }
+
+    private fun positionPlacePopup() {
+        val place = selectedPlace ?: return
+        val card = placePopup ?: return
+        val pointer = popupPointer ?: return
+        val currentMap = map ?: return
+        val point = currentMap.projection.toScreenLocation(LatLng(place.latitude, place.longitude))
+        val root = findViewById<FrameLayout>(android.R.id.content)
+        if (card.width == 0 || card.height == 0) { card.post { positionPlacePopup() }; return }
+        val margin = dp(12)
+        val x = (point.x - card.width / 2).coerceIn(margin, root.width - card.width - margin)
+        val y = (point.y - card.height - dp(30)).coerceIn(dp(70), root.height - card.height - dp(110))
+        (card.layoutParams as FrameLayout.LayoutParams).apply {
+            leftMargin = x; topMargin = y; gravity = Gravity.TOP or Gravity.START
+        }.also { card.layoutParams = it }
+        (pointer.layoutParams as FrameLayout.LayoutParams).apply {
+            leftMargin = (point.x - dp(8)).coerceIn(x + dp(18), x + card.width - dp(26))
+            topMargin = (y + card.height - dp(6)).coerceAtMost(root.height - dp(24))
+            gravity = Gravity.TOP or Gravity.START
+        }.also { pointer.layoutParams = it }
+    }
+
+    private fun dismissPlacePopup() {
+        val root = findViewById<FrameLayout>(android.R.id.content)
+        placePopup?.let { root.removeView(it) }
+        popupPointer?.let { root.removeView(it) }
+        placePopup = null; popupPointer = null; selectedPlace = null
+    }
+
+    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 
     private fun appVersionLabel(): String {
         val info = if (android.os.Build.VERSION.SDK_INT >= 33) {
