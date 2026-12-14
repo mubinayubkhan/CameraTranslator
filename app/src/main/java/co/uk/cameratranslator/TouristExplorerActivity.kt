@@ -158,8 +158,13 @@ class TouristExplorerActivity : AppCompatActivity(), LocationListener {
         val manager = getSystemService(LOCATION_SERVICE) as LocationManager
         locationManager = manager
         try {
-            val providers = manager.getProviders(true).filter {
-                it == LocationManager.GPS_PROVIDER || it == LocationManager.NETWORK_PROVIDER
+            val hasFinePermission = ContextCompat.checkSelfPermission(
+                this,
+                Manifest.permission.ACCESS_FINE_LOCATION
+            ) == PackageManager.PERMISSION_GRANTED
+            val providers = manager.getProviders(true).filter { provider ->
+                provider == LocationManager.NETWORK_PROVIDER ||
+                    (hasFinePermission && provider == LocationManager.GPS_PROVIDER)
             }
             val lastKnown = providers.mapNotNull { provider ->
                 try {
