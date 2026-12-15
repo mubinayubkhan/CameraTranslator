@@ -92,10 +92,29 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         if (granted) { continuousListening = true; findViewById<MaterialButton?>(R.id.voiceMicButton)?.text = "■  End conversation"; startVoiceRecognition() } else voiceStatus("Microphone permission is required for voice translation.")
     }
 
+    private val splashHandler = android.os.Handler(android.os.Looper.getMainLooper())
+    private val showHomeAfterSplash = Runnable { showHome() }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         tts = TextToSpeech(this, this)
-        showHome()
+        showSplashScreen()
+    }
+
+    private fun showSplashScreen() {
+        val preferences = getSharedPreferences("camera_translator_splash", MODE_PRIVATE)
+        val nextIndex = preferences.getInt("next_image", 0).coerceIn(0, 2)
+        val splashImages = intArrayOf(
+            R.drawable.splash_travel,
+            R.drawable.splash_global,
+            R.drawable.splash_explorer
+        )
+        findViewById<View?>(R.id.splashImageView)
+        setContentView(R.layout.page_splash)
+        findViewById<ImageView>(R.id.splashImageView).setImageResource(splashImages[nextIndex])
+        preferences.edit().putInt("next_image", (nextIndex + 1) % splashImages.size).apply()
+        splashHandler.removeCallbacks(showHomeAfterSplash)
+        splashHandler.postDelayed(showHomeAfterSplash, 2500L)
     }
 
     private fun setVersionStamp(viewId: Int) {
