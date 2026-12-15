@@ -191,31 +191,62 @@ class TouristExplorerActivity : AppCompatActivity(), LocationListener {
         val dietaryOptions = if (selectedCategory == "Food & drink") {
             listOf("Halal", "Vegetarian", "Vegan")
         } else emptyList()
-        val options = categoryOptions + dietaryOptions
         val stagedVisibleTypes = visibleTypes.toMutableSet()
         val stagedDietaryFilters = selectedDietaryFilters.toMutableSet()
-        val checked = BooleanArray(options.size) { index ->
-            if (index < categoryOptions.size) options[index] in stagedVisibleTypes
-            else options[index] in stagedDietaryFilters
+
+        val panel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(24), dp(8), dp(24), dp(4))
+        }
+        fun addSectionHeading(label: String) {
+            panel.addView(TextView(this).apply {
+                text = label
+                textSize = 12f
+                typeface = Typeface.DEFAULT_BOLD
+                setTextColor(Color.rgb(214, 181, 109))
+                setPadding(0, dp(10), 0, dp(5))
+            })
+        }
+        fun addFilterCheckbox(label: String, checked: Boolean, onChanged: (Boolean) -> Unit) {
+            panel.addView(com.google.android.material.checkbox.MaterialCheckBox(this).apply {
+                text = label
+                isChecked = checked
+                setTextColor(Color.rgb(245, 242, 232))
+                buttonTintList = android.content.res.ColorStateList(
+                    arrayOf(
+                        intArrayOf(android.R.attr.state_checked),
+                        intArrayOf()
+                    ),
+                    intArrayOf(Color.rgb(214, 181, 109), Color.rgb(190, 198, 190))
+                )
+                setOnCheckedChangeListener { _, isChecked -> onChanged(isChecked) }
+            })
         }
 
-        AlertDialog.Builder(this)
-            .setTitle("Map filters")
-            .setMessage(
-                if (dietaryOptions.isNotEmpty())
-                    "MAP CATEGORIES\\nChoose which types of places appear.\\n\\nFOOD PREFERENCES"
-                else "MAP CATEGORIES\\nChoose which types of places appear on the map."
-            )
-            .setMultiChoiceItems(options.toTypedArray(), checked) { _, which, isChecked ->
-                val option = options[which]
-                if (which < categoryOptions.size) {
-                    if (isChecked) stagedVisibleTypes.add(option)
-                    else stagedVisibleTypes.remove(option)
-                } else {
-                    if (isChecked) stagedDietaryFilters.add(option)
-                    else stagedDietaryFilters.remove(option)
+        addSectionHeading("MAP CATEGORIES")
+        categoryOptions.forEach { category ->
+            addFilterCheckbox(category, category in stagedVisibleTypes) { checked ->
+                if (checked) stagedVisibleTypes.add(category)
+                else stagedVisibleTypes.remove(category)
+            }
+        }
+        if (dietaryOptions.isNotEmpty()) {
+            addSectionHeading("FOOD PREFERENCES")
+            dietaryOptions.forEach { preference ->
+                addFilterCheckbox(preference, preference in stagedDietaryFilters) { checked ->
+                    if (checked) stagedDietaryFilters.add(preference)
+                    else stagedDietaryFilters.remove(preference)
                 }
             }
+        }
+
+        val scroll = android.widget.ScrollView(this).apply {
+            isFillViewport = true
+            addView(panel)
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Map filters")
+            .setView(scroll)
             .setNeutralButton("Show all") { _, _ ->
                 visibleTypes.clear()
                 visibleTypes.addAll(categoryOptions)
