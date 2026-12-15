@@ -20,6 +20,7 @@ import android.os.Bundle
 import android.widget.TextView
 import android.widget.EditText
 import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputMethodManager
 import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
 import com.google.android.material.card.MaterialCardView
@@ -437,6 +438,10 @@ class TouristExplorerActivity : AppCompatActivity(), LocationListener {
             input.error = "Enter a town, city or place"
             return
         }
+        // Dismiss the keyboard for both the search button and keyboard Search action.
+        (getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager)
+            ?.hideSoftInputFromWindow(input.windowToken, 0)
+        input.clearFocus()
         button.isEnabled = false
         locationStatus.text = "Finding $query…"
         discoveryExecutor.execute {
