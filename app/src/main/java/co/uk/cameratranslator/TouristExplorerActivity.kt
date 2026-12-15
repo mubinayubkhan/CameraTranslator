@@ -922,20 +922,36 @@ class TouristExplorerActivity : AppCompatActivity(), LocationListener {
     }
 
     private fun searchCommonsPhotos(place: TouristPlace): List<CommonsPhoto> {
+        // Try the landmark name first. Adding the full street address here can
+        // make Commons search far too restrictive for older landmark photos.
+        val byName = requestCommonsPhotos(
+            "action=query&format=json&generator=search&gsrnamespace=6&gsrlimit=16" +
+                "&gsrsearch=" + URLEncoder.encode(place.name, "UTF-8") +
+                "&prop=imageinfo&iiprop=url%7Cextmetadata&iiurlwidth=640"
+        )
+        if (byName.isNotEmpty()) return byName
+
+        // Fallback: Commons also supports geosearch for geotagged files.
+        val coordinate = String.format(Locale.US, "%.6f|%.6f", place.latitude, place.longitude)
+        return requestCommonsPhotos(
+            "action=query&format=json&generator=geosearch&ggsnamespace=6" +
+                "&ggsradius=10000&ggslimit=16&ggscoord=" +
+                URLEncoder.encode(coordinate, "UTF-8") +
+                "&prop=imageinfo&iiprop=url%7Cextmetadata&iiurlwidth=640"
+        )
+    }
+
+    private fun requestCommonsPhotos(query: String): List<CommonsPhoto> {
         var connection: HttpURLConnection? = null
         return try {
-            val terms = buildList {
-                add(place.name)
-                if (place.address.isNotBlank()) add(place.address)
-            }.joinToString(" ")
-            val query = "action=query&format=json&generator=search&gsrnamespace=6&gsrlimit=16" +
-                "&gsrsearch=" + URLEncoder.encode(terms, "UTF-8") +
-                "&prop=imageinfo&iiprop=url%7Cextmetadata&iiurlwidth=640"
             connection = (URL("https://commons.wikimedia.org/w/api.php?$query").openConnection() as HttpURLConnection).apply {
                 requestMethod = "GET"
                 connectTimeout = 12000
                 readTimeout = 18000
-                setRequestProperty("User-Agent", "CameraTranslator Android app")
+                setRequestProperty(
+                    "User-Agent",
+                    "CameraTranslator/1.3.9 (Android; https://github.com/mubinayubkhan/CameraTranslator)"
+                )
                 setRequestProperty("Accept", "application/json")
             }
             if (connection.responseCode !in 200..299) return emptyList()
