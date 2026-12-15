@@ -387,6 +387,13 @@ class TouristExplorerActivity : AppCompatActivity(), LocationListener {
                 "tourist-attraction" to R.drawable.tourist_attraction,
                 "tourist-nature" to R.drawable.tourist_nature,
                 "tourist-food" to R.drawable.tourist_food,
+                "tourist-cafe" to R.drawable.tourist_cafe,
+                "tourist-bakery" to R.drawable.tourist_bakery,
+                "tourist-ice-cream" to R.drawable.tourist_ice_cream,
+                "tourist-fast-food" to R.drawable.tourist_fast_food,
+                "tourist-street-food" to R.drawable.tourist_street_food,
+                "tourist-vegetarian-vegan" to R.drawable.tourist_vegetarian_vegan,
+                "tourist-pubs-bars" to R.drawable.tourist_pubs_bars,
                 "tourist-culture" to R.drawable.tourist_culture,
                 "tourist-halal" to R.drawable.tourist_halal,
                 "tourist-mosque" to R.drawable.tourist_mosque
@@ -447,12 +454,19 @@ class TouristExplorerActivity : AppCompatActivity(), LocationListener {
     private fun markerIcon(place: TouristPlace): String {
         val name = place.name.lowercase()
         val category = place.category.lowercase()
+        val venueType = place.venueType.orEmpty()
         return when {
             category.contains("mosque") || category.contains("islamic") -> "tourist-mosque"
             category.contains("halal") -> "tourist-halal"
-            category.contains("cafe") || category.contains("pub") || category.contains("bar") ||
-                category.contains("restaurant") || category.contains("fast food") ||
-                category.contains("food") -> "tourist-food"
+            place.vegetarianStatus != null || place.veganStatus != null -> "tourist-vegetarian-vegan"
+            venueType == "Cafés" || category.contains("cafe") -> "tourist-cafe"
+            venueType == "Bakeries" || category.contains("bakery") -> "tourist-bakery"
+            venueType == "Ice Cream Parlours" || category.contains("ice cream") -> "tourist-ice-cream"
+            venueType == "Fast Food" || category.contains("fast food") -> "tourist-fast-food"
+            venueType == "Street Food" -> "tourist-street-food"
+            venueType == "Pubs & Bars" || category.contains("pub") || category.contains("bar") -> "tourist-pubs-bars"
+            category.contains("restaurant") || category.contains("food") || venueType == "Restaurants" ||
+                venueType == "Food Courts" -> "tourist-food"
             category.contains("beach") || category.contains("park") || category.contains("garden") ||
                 category.contains("nature") || category.contains("wood") -> "tourist-nature"
             category.contains("historic") || category.contains("museum") || category.contains("gallery") ||
@@ -465,10 +479,9 @@ class TouristExplorerActivity : AppCompatActivity(), LocationListener {
     private fun displayGroup(place: TouristPlace): String = when (markerIcon(place)) {
         "tourist-mosque" -> "Mosques"
         "tourist-halal" -> "Halal food"
-        "tourist-food" -> "Food & drink"
-        "tourist-cafe" -> "Cafés"
-        "tourist-pub" -> "Pubs"
-        "tourist-restaurant" -> "Restaurants"
+        "tourist-food", "tourist-cafe", "tourist-bakery", "tourist-ice-cream",
+        "tourist-fast-food", "tourist-street-food", "tourist-vegetarian-vegan",
+        "tourist-pubs-bars" -> "Food & drink"
         "tourist-nature" -> "Nature"
         "tourist-culture" -> "Culture"
         "tourist-attraction" -> "Attractions"
@@ -615,7 +628,11 @@ class TouristExplorerActivity : AppCompatActivity(), LocationListener {
             })
         }
         val placeType = markerIcon(place)
-        val isFoodPlace = placeType == "tourist-food" || placeType == "tourist-halal"
+        val isFoodPlace = placeType in setOf(
+            "tourist-food", "tourist-halal", "tourist-cafe", "tourist-bakery",
+            "tourist-ice-cream", "tourist-fast-food", "tourist-street-food",
+            "tourist-vegetarian-vegan", "tourist-pubs-bars"
+        )
         if (isFoodPlace) {
             place.cuisine?.let { cuisine ->
                 content.addView(TextView(this).apply {
