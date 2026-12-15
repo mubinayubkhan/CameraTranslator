@@ -340,6 +340,7 @@ class TouristExplorerActivity : AppCompatActivity(), LocationListener {
     private fun displayGroup(place: TouristPlace): String = when (markerIcon(place)) {
         "tourist-mosque" -> "Mosques"
         "tourist-halal" -> "Halal food"
+        "tourist-food" -> "Food & drink"
         "tourist-cafe" -> "Cafés"
         "tourist-pub" -> "Pubs"
         "tourist-restaurant" -> "Restaurants"
@@ -387,7 +388,7 @@ class TouristExplorerActivity : AppCompatActivity(), LocationListener {
 
     private fun matchesDietaryFilters(place: TouristPlace): Boolean {
         if (selectedCategory != "Food & drink" || selectedDietaryFilters.isEmpty()) return true
-        return selectedDietaryFilters.all { filter ->
+        return selectedDietaryFilters.any { filter ->
             when (filter) {
                 "Halal" -> place.halalStatus != null
                 "Vegetarian" -> place.vegetarianStatus in setOf("yes", "only") ||
