@@ -105,6 +105,22 @@ class TouristExplorerActivity : AppCompatActivity(), LocationListener {
         findViewById<MaterialButton>(R.id.explorerFiltersButton).setOnClickListener { showExplorerFilters() }
         val locationSearch = findViewById<EditText>(R.id.explorerLocationSearchInput)
         val locationSearchButton = findViewById<MaterialButton>(R.id.explorerLocationSearchButton)
+        val locationClearButton = findViewById<MaterialButton>(R.id.explorerLocationClearButton)
+        locationClearButton.setOnClickListener {
+            locationSearch.text?.clear()
+            locationSearch.error = null
+            locationSearch.requestFocus()
+        }
+        locationSearch.addTextChangedListener(object : android.text.TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                locationClearButton.visibility =
+                    if (s.isNullOrEmpty()) View.GONE else View.VISIBLE
+            }
+            override fun afterTextChanged(s: android.text.Editable?) = Unit
+        })
+        locationClearButton.visibility =
+            if (locationSearch.text.isNullOrEmpty()) View.GONE else View.VISIBLE
         locationSearchButton.setOnClickListener { searchForLocation() }
         locationSearch.setOnEditorActionListener { _, actionId, _ ->
             if (actionId == EditorInfo.IME_ACTION_SEARCH) {
