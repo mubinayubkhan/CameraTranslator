@@ -16,6 +16,8 @@ data class TouristPlace(
     val phone: String?,
     val website: String?,
     val halalStatus: String?,
+    val vegetarianStatus: String?,
+    val veganStatus: String?,
     val cuisine: String?
 )
 
@@ -138,6 +140,10 @@ class TouristPlaceRepository {
                     phone = phone,
                     website = tags.optString("website").trim().takeIf { it.startsWith("http") },
                     halalStatus = halalStatus,
+                    vegetarianStatus = tags.optString("diet:vegetarian").trim().lowercase()
+                        .takeIf { it in setOf("yes", "only") },
+                    veganStatus = tags.optString("diet:vegan").trim().lowercase()
+                        .takeIf { it in setOf("yes", "only") },
                     cuisine = tags.optString("cuisine").trim().takeIf { it.isNotBlank() }
                 )
             )
