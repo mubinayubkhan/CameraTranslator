@@ -482,21 +482,42 @@ class TouristExplorerActivity : AppCompatActivity(), LocationListener {
                 textSize = 12f; setPadding(0, dp(4), 0, dp(2)); maxLines = 2
             })
         }
-        place.halalStatus?.let { status ->
-            content.addView(TextView(this).apply {
-                text = if (status == "only") "Halal only" else "Halal options available"
-                setTextColor(Color.rgb(232, 199, 123)); textSize = 12f
-                typeface = Typeface.DEFAULT_BOLD; setPadding(0, dp(5), 0, dp(2))
-            })
+        val placeType = markerIcon(place)
+        val isFoodPlace = placeType == "tourist-food" || placeType == "tourist-halal"
+        if (isFoodPlace) {
+            place.cuisine?.let { cuisine ->
+                content.addView(TextView(this).apply {
+                    text = "Cuisine: " + cuisine.split(';').joinToString(", ") { it.trim().replace('_', ' ') }
+                    setTextColor(Color.rgb(220, 230, 222)); textSize = 12f
+                    setPadding(0, dp(3), 0, dp(2)); maxLines = 2
+                })
+            }
+            place.halalStatus?.let { status ->
+                content.addView(TextView(this).apply {
+                    text = if (status == "only") "Halal: Yes • Halal only" else "Halal: Yes"
+                    setTextColor(Color.rgb(232, 199, 123)); textSize = 12f
+                    typeface = Typeface.DEFAULT_BOLD; setPadding(0, dp(5), 0, dp(2))
+                })
+            }
+            place.vegetarianStatus?.let { status ->
+                content.addView(TextView(this).apply {
+                    text = if (status == "only") "Vegetarian: Yes • only" else "Vegetarian: Yes"
+                    setTextColor(Color.rgb(220, 230, 222)); textSize = 12f
+                    setPadding(0, dp(3), 0, dp(2))
+                })
+            }
+            place.veganStatus?.let { status ->
+                content.addView(TextView(this).apply {
+                    text = if (status == "only") "Vegan: Yes • only" else "Vegan: Yes"
+                    setTextColor(Color.rgb(220, 230, 222)); textSize = 12f
+                    setPadding(0, dp(3), 0, dp(2))
+                })
+            }
         }
-        place.cuisine?.let { cuisine ->
-            content.addView(TextView(this).apply {
-                text = "Cuisine: " + cuisine.split(';').joinToString(", ") { it.trim().replace('_', ' ') }
-                setTextColor(Color.rgb(220, 230, 222)); textSize = 12f
-                setPadding(0, dp(3), 0, dp(2)); maxLines = 2
-            })
-        }
-        if (place.description.isNotBlank() && place.description != place.category) {
+        val hasDescriptionCategory = placeType == "tourist-attraction" ||
+            placeType == "tourist-nature" || placeType == "tourist-culture"
+        if (hasDescriptionCategory && place.description.isNotBlank() &&
+            place.description != place.category) {
             content.addView(TextView(this).apply {
                 text = place.description; setTextColor(Color.rgb(220, 230, 222))
                 textSize = 13f; setPadding(0, dp(6), 0, dp(2)); maxLines = 3
