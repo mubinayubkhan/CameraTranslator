@@ -22,7 +22,7 @@ function queryFor(box, category) {
   const selectors = {
     Attractions: `nwr["tourism"~"attraction|museum|gallery|zoo|theme_park|viewpoint|aquarium|artwork"](${bbox});nwr["historic"](${bbox});`,
     Nature: `nwr["leisure"~"park|garden|nature_reserve|beach_resort"](${bbox});nwr["natural"~"beach|cave|peak|waterfall"](${bbox});`,
-    "Food & drink": `nwr["amenity"~"restaurant|cafe|bar|pub|food_court"](${bbox});nwr["diet:halal"~"yes|only"](${bbox});`,
+    "Food & drink": `nwr["amenity"~"restaurant|cafe|bar|pub|food_court"](${bbox});nwr["diet:halal"~"yes|only"](${bbox});nwr["diet:vegetarian"~"yes|only"](${bbox});nwr["diet:vegan"~"yes|only"](${bbox});`,
     "Halal food": `nwr["diet:halal"~"yes|only"](${bbox});`,
     Mosques: `nwr["amenity"="place_of_worship"]["religion"="muslim"](${bbox});nwr["building"="mosque"](${bbox});`,
     Culture: `nwr["historic"](${bbox});nwr["tourism"~"museum|gallery|artwork"](${bbox});`,
@@ -63,7 +63,7 @@ export default {
     if (!ALLOWED_CATEGORIES.has(category)) return json({ error: "invalid_category" }, 400);
 
     const cacheKey = new Request(
-      `https://tourist-explorer-cache.invalid/v1/${box.map((n) => n.toFixed(4)).join(",")}/${encodeURIComponent(category)}`
+      `https://tourist-explorer-cache.invalid/v2/${box.map((n) => n.toFixed(4)).join(",")}/${encodeURIComponent(category)}`
     );
     const cache = caches.default;
     const cached = await cache.match(cacheKey);
