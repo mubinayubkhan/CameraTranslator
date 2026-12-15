@@ -109,7 +109,6 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             R.drawable.splash_global,
             R.drawable.splash_explorer
         )
-        findViewById<View?>(R.id.splashImageView)
         setContentView(R.layout.page_splash)
         findViewById<ImageView>(R.id.splashImageView).setImageResource(splashImages[nextIndex])
         preferences.edit().putInt("next_image", (nextIndex + 1) % splashImages.size).apply()
@@ -838,6 +837,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     private fun status(message: String) { statusView.text = message }
     override fun onInit(result: Int) { if (result == TextToSpeech.SUCCESS) tts?.language = Locale.UK }
     override fun onDestroy() {
+        splashHandler.removeCallbacks(showHomeAfterSplash)
         tts?.stop()
         translator?.close()
         voiceTranslator?.close()
