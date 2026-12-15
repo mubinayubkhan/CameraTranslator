@@ -15,6 +15,8 @@ import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
 import android.view.View
 import android.widget.FrameLayout
+import android.widget.ImageView
+import android.widget.ScrollView
 import android.widget.LinearLayout
 import android.os.Bundle
 import android.widget.TextView
@@ -27,6 +29,10 @@ import com.google.android.material.card.MaterialCardView
 import com.google.gson.JsonObject
 import java.util.concurrent.Executors
 import java.util.Locale
+import java.net.HttpURLConnection
+import java.net.URL
+import java.net.URLEncoder
+import org.json.JSONObject
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
@@ -71,6 +77,8 @@ class TouristExplorerActivity : AppCompatActivity(), LocationListener {
     private var locationUpdatesStarted = false
     private val placeRepository = TouristPlaceRepository()
     private val discoveryExecutor = Executors.newSingleThreadExecutor()
+    private val photoExecutor = Executors.newFixedThreadPool(4)
+    private var photoGalleryOverlay: View? = null
     private var selectedCategory = "All"
     private var discoveredPlaces: List<TouristPlace> = emptyList()
     private var placesLayerReady = false
@@ -752,22 +760,7 @@ class TouristExplorerActivity : AppCompatActivity(), LocationListener {
             "tourist-attraction", "tourist-nature", "tourist-culture"
         )
         if (showPhotosAction) {
-            addPopupAction("PHOTOS") {
-                val searchTerms = buildList {
-                    add(place.name)
-                    if (place.address.isNotBlank()) add(place.address)
-                    else add(String.format(Locale.ROOT, "%.5f, %.5f", place.latitude, place.longitude))
-                }.joinToString(" ")
-                val photosUri = android.net.Uri.parse(
-                    "https://www.google.com/search?tbm=isch&q=" +
-                        android.net.Uri.encode("$searchTerms photos")
-                )
-                try {
-                    startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, photosUri))
-                } catch (_: Exception) {
-                    Toast.makeText(this@TouristExplorerActivity, "Photos search could not be opened", Toast.LENGTH_SHORT).show()
-                }
-            }
+            addPopupAction("PHOTOS") { showPlacePhotos(place) }
         }
         addPopupAction("NAVIGATE") {
             val destination = android.net.Uri.parse("google.navigation:q=${place.latitude},${place.longitude}")
@@ -800,6 +793,321 @@ class TouristExplorerActivity : AppCompatActivity(), LocationListener {
         root.addView(pointer, FrameLayout.LayoutParams(dp(16), dp(16)))
         placePopup = card; popupPointer = pointer
         positionPlacePopup()
+    }
+
+
+    private data class CommonsPhoto(
+        val title: String,
+        val thumbnailUrl: String,
+        val pageUrl: String,
+        val author: String,
+        val licence: String
+    )
+
+    private fun showPlacePhotos(place: TouristPlace) {
+        if (photoGalleryOverlay != null) return
+        val root = findViewById<FrameLayout>(android.R.id.content)
+        val overlay = FrameLayout(this).apply {
+            setBackgroundColor(Color.rgb(5, 22, 18))
+            isClickable = true
+        }
+        val panel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(18), dp(16), dp(12))
+            background = GradientDrawable().apply {
+                setColor(Color.rgb(8, 48, 37))
+                cornerRadius = dp(20).toFloat()
+                setStroke(dp(1), Color.rgb(214, 181, 109))
+            }
+        }
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val heading = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        heading.addView(TextView(this).apply {
+            text = "PHOTOS"
+            textSize = 11f
+            typeface = Typeface.DEFAULT_BOLD
+            letterSpacing = 0.14f
+            setTextColor(Color.rgb(232, 199, 123))
+        })
+        heading.addView(TextView(this).apply {
+            text = place.name
+            textSize = 18f
+            maxLines = 2
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(Color.rgb(247, 243, 228))
+        })
+        header.addView(heading, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        header.addView(TextView(this).apply {
+            text = "✕"
+            textSize = 22f
+            gravity = Gravity.CENTER
+            setTextColor(Color.rgb(232, 199, 123))
+            setPadding(dp(12), dp(5), dp(4), dp(5))
+            setOnClickListener { closePlacePhotos() }
+        })
+        panel.addView(header)
+        panel.addView(TextView(this).apply {
+            text = "Images from Wikimedia Commons"
+            textSize = 12f
+            setTextColor(Color.rgb(190, 207, 194))
+            setPadding(0, dp(5), 0, dp(12))
+        })
+        val scroll = ScrollView(this)
+        val grid = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        scroll.addView(grid)
+        panel.addView(scroll, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f
+        ))
+        panel.addView(TextView(this).apply {
+            text = "Photo credits and licences are shown with each image."
+            textSize = 10f
+            setTextColor(Color.rgb(190, 207, 194))
+            setPadding(0, dp(10), 0, 0)
+        })
+        overlay.addView(panel, FrameLayout.LayoutParams(
+            FrameLayout.LayoutParams.MATCH_PARENT,
+            FrameLayout.LayoutParams.MATCH_PARENT
+        ).apply { setMargins(dp(12), dp(48), dp(12), dp(24)) })
+        root.addView(overlay, FrameLayout.LayoutParams(
+            FrameLayout.LayoutParams.MATCH_PARENT,
+            FrameLayout.LayoutParams.MATCH_PARENT
+        ))
+        photoGalleryOverlay = overlay
+
+        grid.addView(TextView(this).apply {
+            text = "Searching Wikimedia Commons…"
+            textSize = 14f
+            gravity = Gravity.CENTER
+            setTextColor(Color.rgb(232, 224, 202))
+            setPadding(dp(12), dp(30), dp(12), dp(30))
+        }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(120)))
+
+        photoExecutor.execute {
+            val result = searchCommonsPhotos(place)
+            runOnUiThread {
+                if (photoGalleryOverlay !== overlay) return@runOnUiThread
+                grid.removeAllViews()
+                if (result.isEmpty()) {
+                    grid.addView(TextView(this).apply {
+                        text = "No matching Commons photos were found for this place. Try again later or browse another attraction."
+                        textSize = 14f
+                        gravity = Gravity.CENTER
+                        setTextColor(Color.rgb(230, 225, 211))
+                        setPadding(dp(18), dp(35), dp(18), dp(35))
+                    })
+                } else {
+                    result.chunked(2).forEach { rowPhotos ->
+                        val row = LinearLayout(this).apply {
+                            orientation = LinearLayout.HORIZONTAL
+                            gravity = Gravity.TOP
+                        }
+                        rowPhotos.forEach { photo ->
+                            row.addView(createCommonsPhotoCard(photo), LinearLayout.LayoutParams(
+                                0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f
+                            ).apply {
+                                marginEnd = dp(5)
+                                marginStart = dp(5)
+                                bottomMargin = dp(12)
+                            })
+                        }
+                        if (rowPhotos.size == 1) row.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
+                        grid.addView(row)
+                    }
+                }
+            }
+        }
+    }
+
+    private fun searchCommonsPhotos(place: TouristPlace): List<CommonsPhoto> {
+        var connection: HttpURLConnection? = null
+        return try {
+            val terms = buildList {
+                add(place.name)
+                if (place.address.isNotBlank()) add(place.address)
+            }.joinToString(" ")
+            val query = "action=query&format=json&generator=search&gsrnamespace=6&gsrlimit=16" +
+                "&gsrsearch=" + URLEncoder.encode(terms, "UTF-8") +
+                "&prop=imageinfo&iiprop=url%7Cextmetadata&iiurlwidth=640"
+            connection = (URL("https://commons.wikimedia.org/w/api.php?$query").openConnection() as HttpURLConnection).apply {
+                requestMethod = "GET"
+                connectTimeout = 12000
+                readTimeout = 18000
+                setRequestProperty("User-Agent", "CameraTranslator Android app")
+                setRequestProperty("Accept", "application/json")
+            }
+            if (connection.responseCode !in 200..299) return emptyList()
+            val body = connection.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+            val pages = JSONObject(body).optJSONObject("query")?.optJSONObject("pages") ?: return emptyList()
+            val photos = mutableListOf<CommonsPhoto>()
+            val keys = pages.keys()
+            while (keys.hasNext()) {
+                val page = pages.optJSONObject(keys.next()) ?: continue
+                val info = page.optJSONArray("imageinfo")?.optJSONObject(0) ?: continue
+                val thumb = info.optString("thumburl").ifBlank { info.optString("url") }
+                val pageUrl = info.optString("descriptionurl")
+                if (thumb.isBlank() || pageUrl.isBlank()) continue
+                val metadata = info.optJSONObject("extmetadata")
+                val author = metadata?.optJSONObject("Artist")?.optString("value")
+                    ?.let { cleanCommonsMetadata(it) }.orEmpty().ifBlank { "Author not listed" }
+                val licence = metadata?.optJSONObject("LicenseShortName")?.optString("value")
+                    ?.let { cleanCommonsMetadata(it) }.orEmpty().ifBlank { "Licence details on source page" }
+                photos.add(CommonsPhoto(
+                    title = page.optString("title").removePrefix("File:"),
+                    thumbnailUrl = thumb,
+                    pageUrl = pageUrl,
+                    author = author,
+                    licence = licence
+                ))
+            }
+            photos
+        } catch (_: Exception) {
+            emptyList()
+        } finally {
+            connection?.disconnect()
+        }
+    }
+
+    private fun cleanCommonsMetadata(value: String): String {
+        return value.replace(Regex("<[^>]*>"), " ")
+            .replace("&nbsp;", " ")
+            .replace("&amp;", "&")
+            .replace("&quot;", "\"")
+            .replace("&#39;", "'")
+            .replace(Regex("\\s+"), " ")
+            .trim()
+            .take(180)
+    }
+
+    private fun createCommonsPhotoCard(photo: CommonsPhoto): View {
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(6), dp(6), dp(6), dp(7))
+            background = GradientDrawable().apply {
+                setColor(Color.rgb(23, 69, 53))
+                cornerRadius = dp(12).toFloat()
+                setStroke(dp(1), Color.rgb(91, 126, 101))
+            }
+        }
+        val image = ImageView(this).apply {
+            scaleType = ImageView.ScaleType.CENTER_CROP
+            background = GradientDrawable().apply {
+                setColor(Color.rgb(35, 78, 64))
+                cornerRadius = dp(8).toFloat()
+            }
+            contentDescription = photo.title
+            setOnClickListener { showCommonsPhotoViewer(photo) }
+        }
+        card.addView(image, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, dp(132)
+        ))
+        card.addView(TextView(this).apply {
+            text = photo.title
+            textSize = 11f
+            maxLines = 2
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(Color.rgb(247, 243, 228))
+            setPadding(dp(2), dp(6), dp(2), dp(2))
+        })
+        card.addView(TextView(this).apply {
+            text = "\${photo.author} • \${photo.licence}"
+            textSize = 9f
+            maxLines = 3
+            setTextColor(Color.rgb(204, 211, 194))
+            setPadding(dp(2), dp(2), dp(2), dp(2))
+        })
+        card.setOnClickListener { showCommonsPhotoViewer(photo) }
+        photoExecutor.execute {
+            val bitmap = downloadCommonsThumbnail(photo.thumbnailUrl)
+            if (bitmap != null) runOnUiThread {
+                if (photoGalleryOverlay != null && image.isAttachedToWindow) image.setImageBitmap(bitmap)
+            }
+        }
+        return card
+    }
+
+    private fun downloadCommonsThumbnail(imageUrl: String): Bitmap? {
+        var connection: HttpURLConnection? = null
+        return try {
+            connection = (URL(imageUrl).openConnection() as HttpURLConnection).apply {
+                connectTimeout = 10000
+                readTimeout = 15000
+                setRequestProperty("User-Agent", "CameraTranslator Android app")
+            }
+            if (connection.responseCode !in 200..299) null
+            else connection.inputStream.use { BitmapFactory.decodeStream(it) }
+        } catch (_: Exception) {
+            null
+        } finally {
+            connection?.disconnect()
+        }
+    }
+
+    private fun showCommonsPhotoViewer(photo: CommonsPhoto) {
+        val root = findViewById<FrameLayout>(android.R.id.content)
+        val viewer = FrameLayout(this).apply {
+            setBackgroundColor(Color.rgb(3, 15, 12))
+            isClickable = true
+        }
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setPadding(dp(18), dp(28), dp(18), dp(24))
+        }
+        content.addView(TextView(this).apply {
+            text = "✕  CLOSE"
+            gravity = Gravity.END
+            textSize = 12f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(Color.rgb(232, 199, 123))
+            setPadding(dp(8), dp(8), dp(8), dp(14))
+            setOnClickListener { root.removeView(viewer) }
+        }, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+        ))
+        val image = ImageView(this).apply { scaleType = ImageView.ScaleType.FIT_CENTER }
+        content.addView(image, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f
+        ))
+        content.addView(TextView(this).apply {
+            text = "\${photo.title}\n\${photo.author}\n\${photo.licence}"
+            textSize = 11f
+            gravity = Gravity.CENTER
+            setTextColor(Color.rgb(232, 224, 202))
+            setPadding(0, dp(12), 0, dp(8))
+        })
+        content.addView(TextView(this).apply {
+            text = "VIEW SOURCE & FULL LICENCE  ↗"
+            gravity = Gravity.CENTER
+            textSize = 11f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(Color.rgb(232, 199, 123))
+            setPadding(dp(12), dp(12), dp(12), dp(12))
+            setOnClickListener {
+                try { startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(photo.pageUrl))) }
+                catch (_: Exception) { Toast.makeText(this@TouristExplorerActivity, "Source page could not be opened", Toast.LENGTH_SHORT).show() }
+            }
+        })
+        viewer.addView(content, FrameLayout.LayoutParams(
+            FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT
+        ))
+        root.addView(viewer, FrameLayout.LayoutParams(
+            FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT
+        ))
+        photoExecutor.execute {
+            val bitmap = downloadCommonsThumbnail(photo.thumbnailUrl)
+            if (bitmap != null) runOnUiThread {
+                if (viewer.isAttachedToWindow) image.setImageBitmap(bitmap)
+            }
+        }
+    }
+
+    private fun closePlacePhotos() {
+        val root = findViewById<FrameLayout>(android.R.id.content)
+        photoGalleryOverlay?.let { root.removeView(it) }
+        photoGalleryOverlay = null
     }
 
     private fun positionPlacePopup() {
@@ -1073,6 +1381,7 @@ class TouristExplorerActivity : AppCompatActivity(), LocationListener {
     override fun onDestroy() {
         stopLocationUpdates()
         discoveryExecutor.shutdownNow()
+        photoExecutor.shutdownNow()
         if (::mapView.isInitialized) mapView.onDestroy()
         super.onDestroy()
     }
