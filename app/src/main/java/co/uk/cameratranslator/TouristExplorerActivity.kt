@@ -925,26 +925,90 @@ class TouristExplorerActivity : AppCompatActivity(), LocationListener {
     }
 
     private fun searchCommonsPhotos(place: TouristPlace): List<CommonsPhoto> {
-        // Try the landmark name first. Adding the full street address here can
-        // make Commons search far too restrictive for older landmark photos.
+        // 1) Search category names as well as ordinary file titles. Commons
+        // categories often contain the best landmark photos, even when a
+        // plain file-name search returns nothing.
+        val categoryQueries = linkedSetOf(
+            "${place.name} ${place.address}".trim(),
+            place.name
+        )
+        val categoryTitles = linkedSetOf<String>()
+        categoryQueries.forEach { query ->
+            categoryTitles.addAll(searchCommonsCategories(query))
+        }
+
+        val categoryPhotos = mutableListOf<CommonsPhoto>()
+        val seenCategoryTitles = linkedSetOf<String>()
+        categoryTitles.take(5).forEach { category ->
+            if (seenCategoryTitles.add(category)) {
+                categoryPhotos.addAll(requestCommonsPhotos(
+                    "action=query&format=json&generator=categorymembers" +
+                        "&gcmtitle=" + URLEncoder.encode(category, "UTF-8") +
+                        "&gcmtype=file&gcmlimit=30" +
+                        "&prop=imageinfo&iiprop=url%7Cextmetadata&iiurlwidth=640"
+                ))
+                // Include one level of relevant subcategories, e.g. "Views
+                // from Puente Nuevo, Ronda", without crawling the whole tree.
+                val subcategories = searchCommonsSubcategories(category)
+                subcategories.take(3).forEach { subcategory ->
+                    categoryPhotos.addAll(requestCommonsPhotos(
+                        "action=query&format=json&generator=categorymembers" +
+                            "&gcmtitle=" + URLEncoder.encode(subcategory, "UTF-8") +
+                            "&gcmtype=file&gcmlimit=30" +
+                            "&prop=imageinfo&iiprop=url%7Cextmetadata&iiurlwidth=640"
+                    ))
+                }
+            }
+        }
+        if (categoryPhotos.isNotEmpty()) return categoryPhotos.distinctBy { it.pageUrl }.take(48)
+
+        // 2) Try the landmark name as a normal file search.
         val byName = requestCommonsPhotos(
-            "action=query&format=json&generator=search&gsrnamespace=6&gsrlimit=16" +
+            "action=query&format=json&generator=search&gsrnamespace=6&gsrlimit=20" +
                 "&gsrsearch=" + URLEncoder.encode(place.name, "UTF-8") +
                 "&prop=imageinfo&iiprop=url%7Cextmetadata&iiurlwidth=640"
         )
         if (byName.isNotEmpty()) return byName
 
-        // Fallback: Commons also supports geosearch for geotagged files.
+        // 3) Last resort: nearby geotagged files.
         val coordinate = String.format(Locale.US, "%.6f|%.6f", place.latitude, place.longitude)
         return requestCommonsPhotos(
             "action=query&format=json&generator=geosearch&ggsnamespace=6" +
-                "&ggsradius=10000&ggslimit=16&ggscoord=" +
+                "&ggsradius=10000&ggslimit=24&ggscoord=" +
                 URLEncoder.encode(coordinate, "UTF-8") +
                 "&prop=imageinfo&iiprop=url%7Cextmetadata&iiurlwidth=640"
         )
     }
 
-    private fun requestCommonsPhotos(query: String): List<CommonsPhoto> {
+    private fun searchCommonsCategories(query: String): List<String> {
+        val encoded = URLEncoder.encode(query, "UTF-8")
+        val json = requestCommonsJson(
+            "action=query&format=json&list=search&srnamespace=14&srlimit=8&srsearch=$encoded"
+        ) ?: return emptyList()
+        val results = json.optJSONObject("query")?.optJSONArray("search") ?: return emptyList()
+        return (0 until results.length()).mapNotNull { index ->
+            results.optJSONObject(index)?.optString("title")
+                ?.takeIf { it.startsWith("Category:") }
+        }
+    }
+
+    private fun searchCommonsSubcategories(category: String): List<String> {
+        val encoded = URLEncoder.encode(category, "UTF-8")
+        val json = requestCommonsJson(
+            "action=query&format=json&generator=categorymembers" +
+                "&gcmtitle=$encoded&gcmtype=subcat&gcmlimit=8"
+        ) ?: return emptyList()
+        val pages = json.optJSONObject("query")?.optJSONObject("pages") ?: return emptyList()
+        val keys = pages.keys()
+        val titles = mutableListOf<String>()
+        while (keys.hasNext()) {
+            val title = pages.optJSONObject(keys.next())?.optString("title").orEmpty()
+            if (title.startsWith("Category:")) titles.add(title)
+        }
+        return titles
+    }
+
+    private fun requestCommonsJson(query: String): JSONObject? {
         var connection: HttpURLConnection? = null
         return try {
             connection = (URL("https://commons.wikimedia.org/w/api.php?$query").openConnection() as HttpURLConnection).apply {
@@ -957,36 +1021,41 @@ class TouristExplorerActivity : AppCompatActivity(), LocationListener {
                 )
                 setRequestProperty("Accept", "application/json")
             }
-            if (connection.responseCode !in 200..299) return emptyList()
+            if (connection.responseCode !in 200..299) return null
             val body = connection.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
-            val pages = JSONObject(body).optJSONObject("query")?.optJSONObject("pages") ?: return emptyList()
-            val photos = mutableListOf<CommonsPhoto>()
-            val keys = pages.keys()
-            while (keys.hasNext()) {
-                val page = pages.optJSONObject(keys.next()) ?: continue
-                val info = page.optJSONArray("imageinfo")?.optJSONObject(0) ?: continue
-                val thumb = info.optString("thumburl").ifBlank { info.optString("url") }
-                val pageUrl = info.optString("descriptionurl")
-                if (thumb.isBlank() || pageUrl.isBlank()) continue
-                val metadata = info.optJSONObject("extmetadata")
-                val author = metadata?.optJSONObject("Artist")?.optString("value")
-                    ?.let { cleanCommonsMetadata(it) }.orEmpty().ifBlank { "Author not listed" }
-                val licence = metadata?.optJSONObject("LicenseShortName")?.optString("value")
-                    ?.let { cleanCommonsMetadata(it) }.orEmpty().ifBlank { "Licence details on source page" }
-                photos.add(CommonsPhoto(
-                    title = page.optString("title").removePrefix("File:"),
-                    thumbnailUrl = thumb,
-                    pageUrl = pageUrl,
-                    author = author,
-                    licence = licence
-                ))
-            }
-            photos
+            JSONObject(body)
         } catch (_: Exception) {
-            emptyList()
+            null
         } finally {
             connection?.disconnect()
         }
+    }
+
+    private fun requestCommonsPhotos(query: String): List<CommonsPhoto> {
+        val json = requestCommonsJson(query) ?: return emptyList()
+        val pages = json.optJSONObject("query")?.optJSONObject("pages") ?: return emptyList()
+        val photos = mutableListOf<CommonsPhoto>()
+        val keys = pages.keys()
+        while (keys.hasNext()) {
+            val page = pages.optJSONObject(keys.next()) ?: continue
+            val info = page.optJSONArray("imageinfo")?.optJSONObject(0) ?: continue
+            val thumb = info.optString("thumburl").ifBlank { info.optString("url") }
+            val pageUrl = info.optString("descriptionurl")
+            if (thumb.isBlank() || pageUrl.isBlank()) continue
+            val metadata = info.optJSONObject("extmetadata")
+            val author = metadata?.optJSONObject("Artist")?.optString("value")
+                ?.let { cleanCommonsMetadata(it) }.orEmpty().ifBlank { "Author not listed" }
+            val licence = metadata?.optJSONObject("LicenseShortName")?.optString("value")
+                ?.let { cleanCommonsMetadata(it) }.orEmpty().ifBlank { "Licence details on source page" }
+            photos.add(CommonsPhoto(
+                title = page.optString("title").removePrefix("File:"),
+                thumbnailUrl = thumb,
+                pageUrl = pageUrl,
+                author = author,
+                licence = licence
+            ))
+        }
+        return photos
     }
 
     private fun cleanCommonsMetadata(value: String): String {
