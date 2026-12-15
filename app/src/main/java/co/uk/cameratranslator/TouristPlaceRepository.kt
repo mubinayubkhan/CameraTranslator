@@ -18,7 +18,8 @@ data class TouristPlace(
     val halalStatus: String?,
     val vegetarianStatus: String?,
     val veganStatus: String?,
-    val cuisine: String?
+    val cuisine: String?,
+    val venueType: String?
 )
 
 /** Routes place discovery through our secure Cloudflare Worker. */
@@ -98,6 +99,20 @@ class TouristPlaceRepository {
                 else center?.optDouble("lon", Double.NaN) ?: Double.NaN
             if (!lat.isFinite() || !lon.isFinite()) continue
 
+            val amenity = tags.optString("amenity").trim().lowercase()
+            val shop = tags.optString("shop").trim().lowercase()
+            val cuisineTag = tags.optString("cuisine").trim().lowercase()
+            val venueType = when {
+                shop == "street_food" || cuisineTag.split(';').any { it.trim() == "street_food" } -> "Street Food"
+                amenity == "restaurant" -> "Restaurants"
+                amenity == "cafe" -> "Cafés"
+                amenity == "pub" || amenity == "bar" -> "Pubs & Bars"
+                amenity == "fast_food" -> "Fast Food"
+                amenity == "food_court" -> "Food Courts"
+                shop == "bakery" -> "Bakeries"
+                amenity == "ice_cream" || shop == "ice_cream" -> "Ice Cream Parlours"
+                else -> null
+            }
             val halalStatus = tags.optString("diet:halal").trim().lowercase()
                 .takeIf { it == "yes" || it == "only" }
             val isMosque = tags.optString("religion").equals("muslim", true) ||
@@ -144,7 +159,8 @@ class TouristPlaceRepository {
                         .takeIf { it in setOf("yes", "only") },
                     veganStatus = tags.optString("diet:vegan").trim().lowercase()
                         .takeIf { it in setOf("yes", "only") },
-                    cuisine = tags.optString("cuisine").trim().takeIf { it.isNotBlank() }
+                    cuisine = tags.optString("cuisine").trim().takeIf { it.isNotBlank() },
+                    venueType = venueType
                 )
             )
         }

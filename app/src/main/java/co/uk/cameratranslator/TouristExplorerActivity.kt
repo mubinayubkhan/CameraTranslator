@@ -20,6 +20,7 @@ import android.os.Bundle
 import android.widget.TextView
 import android.widget.EditText
 import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputMethodManager
 import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
 import com.google.android.material.card.MaterialCardView
@@ -75,6 +76,7 @@ class TouristExplorerActivity : AppCompatActivity(), LocationListener {
     private var placesLayerReady = false
     private var visibleTypes = mutableSetOf<String>()
     private val selectedDietaryFilters = linkedSetOf<String>()
+    private val selectedVenueTypes = linkedSetOf<String>()
     private var placePopup: View? = null
     private var popupPointer: View? = null
     private var selectedPlace: TouristPlace? = null
@@ -103,6 +105,22 @@ class TouristExplorerActivity : AppCompatActivity(), LocationListener {
         findViewById<MaterialButton>(R.id.explorerFiltersButton).setOnClickListener { showExplorerFilters() }
         val locationSearch = findViewById<EditText>(R.id.explorerLocationSearchInput)
         val locationSearchButton = findViewById<MaterialButton>(R.id.explorerLocationSearchButton)
+        val locationClearButton = findViewById<MaterialButton>(R.id.explorerLocationClearButton)
+        locationClearButton.setOnClickListener {
+            locationSearch.text?.clear()
+            locationSearch.error = null
+            locationSearch.requestFocus()
+        }
+        locationSearch.addTextChangedListener(object : android.text.TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                locationClearButton.visibility =
+                    if (s.isNullOrEmpty()) View.GONE else View.VISIBLE
+            }
+            override fun afterTextChanged(s: android.text.Editable?) = Unit
+        })
+        locationClearButton.visibility =
+            if (locationSearch.text.isNullOrEmpty()) View.GONE else View.VISIBLE
         locationSearchButton.setOnClickListener { searchForLocation() }
         locationSearch.setOnEditorActionListener { _, actionId, _ ->
             if (actionId == EditorInfo.IME_ACTION_SEARCH) {
@@ -121,11 +139,8 @@ class TouristExplorerActivity : AppCompatActivity(), LocationListener {
                     R.id.categoryMosques -> "Mosques"
                     else -> "All"
                 }
-                if (selectedCategory != "Food & drink" && selectedDietaryFilters.isNotEmpty()) {
-                    selectedDietaryFilters.clear()
-                    updateFilterSummary()
-                    if (discoveredPlaces.isNotEmpty()) updatePlacesSource()
-                }
+                // Food subcategory and dietary filters remain available across
+                // All searches too; do not silently discard them on category changes.
             }
 
         findViewById<com.google.android.material.chip.ChipGroup>(R.id.explorerVisibilityGroup)
@@ -188,10 +203,14 @@ class TouristExplorerActivity : AppCompatActivity(), LocationListener {
         }
 
         val categoryOptions = discoveredPlaces.map { displayGroup(it) }.distinct().sorted()
-        val dietaryOptions = if (selectedCategory == "Food & drink") {
-            listOf("Halal", "Vegetarian", "Vegan")
-        } else emptyList()
+        val venueOptions = discoveredPlaces.mapNotNull { it.venueType }.distinct().sorted()
+        val dietaryOptions = buildList {
+            if (discoveredPlaces.any { it.halalStatus != null }) add("Halal")
+            if (discoveredPlaces.any { it.vegetarianStatus in setOf("yes", "only") || it.veganStatus in setOf("yes", "only") }) add("Vegetarian")
+            if (discoveredPlaces.any { it.veganStatus in setOf("yes", "only") }) add("Vegan")
+        }
         val stagedVisibleTypes = visibleTypes.toMutableSet()
+        val stagedVenueTypes = selectedVenueTypes.toMutableSet()
         val stagedDietaryFilters = selectedDietaryFilters.toMutableSet()
         val checkboxViews = linkedMapOf<String, com.google.android.material.checkbox.MaterialCheckBox>()
 
@@ -229,8 +248,17 @@ class TouristExplorerActivity : AppCompatActivity(), LocationListener {
                 if (checked) stagedVisibleTypes.add(category) else stagedVisibleTypes.remove(category)
             }
         }
+        if (venueOptions.isNotEmpty()) {
+            addSectionHeading("FOOD & DRINK TYPES")
+            venueOptions.forEach { venueType ->
+                addFilterCheckbox(venueType, venueType in stagedVenueTypes) { checked ->
+                    if (checked) stagedVenueTypes.add(venueType)
+                    else stagedVenueTypes.remove(venueType)
+                }
+            }
+        }
         if (dietaryOptions.isNotEmpty()) {
-            addSectionHeading("FOOD PREFERENCES")
+            addSectionHeading("DIETARY PREFERENCES")
             dietaryOptions.forEach { preference ->
                 addFilterCheckbox(preference, preference in stagedDietaryFilters) { checked ->
                     if (checked) stagedDietaryFilters.add(preference)
@@ -288,13 +316,16 @@ class TouristExplorerActivity : AppCompatActivity(), LocationListener {
         actions.addView(actionButton("SHOW ALL") {
             stagedVisibleTypes.clear()
             stagedVisibleTypes.addAll(categoryOptions)
+            stagedVenueTypes.clear()
             stagedDietaryFilters.clear()
             checkboxViews.forEach { (label, checkbox) ->
-                checkbox.isChecked = label in stagedVisibleTypes || label in stagedDietaryFilters
+                checkbox.isChecked = label in stagedVisibleTypes ||
+                    label in stagedVenueTypes || label in stagedDietaryFilters
             }
         }, LinearLayout.LayoutParams(0, dp(44), 1f).apply { marginEnd = dp(5) })
         actions.addView(actionButton("CLEAR ALL") {
             stagedVisibleTypes.clear()
+            stagedVenueTypes.clear()
             stagedDietaryFilters.clear()
             checkboxViews.values.forEach { it.isChecked = false }
         }, LinearLayout.LayoutParams(0, dp(44), 1f).apply { marginStart = dp(5); marginEnd = dp(5) })
@@ -304,6 +335,8 @@ class TouristExplorerActivity : AppCompatActivity(), LocationListener {
         actions.addView(actionButton("APPLY", true) {
             visibleTypes.clear()
             visibleTypes.addAll(stagedVisibleTypes)
+            selectedVenueTypes.clear()
+            selectedVenueTypes.addAll(stagedVenueTypes)
             selectedDietaryFilters.clear()
             selectedDietaryFilters.addAll(stagedDietaryFilters)
             updateFilterSummary()
@@ -330,11 +363,10 @@ class TouristExplorerActivity : AppCompatActivity(), LocationListener {
         val summary = findViewById<TextView>(R.id.explorerActiveFilters)
         val button = findViewById<MaterialButton>(R.id.explorerFiltersButton)
         val activeCategoryCount = visibleTypes.size
-        val dietaryCount = if (selectedCategory == "Food & drink") selectedDietaryFilters.size else 0
-        val count = dietaryCount + activeCategoryCount
+        val count = selectedDietaryFilters.size + selectedVenueTypes.size + activeCategoryCount
         button.text = if (count > 0) "☷  Filters" else "☷  Filters"
-        val activeLabels = selectedDietaryFilters.toList()
-        summary.text = if (selectedCategory == "Food & drink" && activeLabels.isNotEmpty())
+        val activeLabels = selectedVenueTypes.toList() + selectedDietaryFilters.toList()
+        summary.text = if (activeLabels.isNotEmpty())
             activeLabels.joinToString(" • ")
         else if (discoveredPlaces.isNotEmpty() && visibleTypes.isEmpty())
             "No map categories selected"
@@ -387,6 +419,13 @@ class TouristExplorerActivity : AppCompatActivity(), LocationListener {
                 "tourist-attraction" to R.drawable.tourist_attraction,
                 "tourist-nature" to R.drawable.tourist_nature,
                 "tourist-food" to R.drawable.tourist_food,
+                "tourist-cafe" to R.drawable.tourist_cafe,
+                "tourist-bakery" to R.drawable.tourist_bakery,
+                "tourist-ice-cream" to R.drawable.tourist_ice_cream,
+                "tourist-fast-food" to R.drawable.tourist_fast_food,
+                "tourist-street-food" to R.drawable.tourist_street_food,
+                "tourist-vegetarian-vegan" to R.drawable.tourist_vegetarian_vegan,
+                "tourist-pubs-bars" to R.drawable.tourist_pubs_bars,
                 "tourist-culture" to R.drawable.tourist_culture,
                 "tourist-halal" to R.drawable.tourist_halal,
                 "tourist-mosque" to R.drawable.tourist_mosque
@@ -415,6 +454,10 @@ class TouristExplorerActivity : AppCompatActivity(), LocationListener {
             input.error = "Enter a town, city or place"
             return
         }
+        // Dismiss the keyboard for both the search button and keyboard Search action.
+        (getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager)
+            ?.hideSoftInputFromWindow(input.windowToken, 0)
+        input.clearFocus()
         button.isEnabled = false
         locationStatus.text = "Finding $query…"
         discoveryExecutor.execute {
@@ -447,12 +490,19 @@ class TouristExplorerActivity : AppCompatActivity(), LocationListener {
     private fun markerIcon(place: TouristPlace): String {
         val name = place.name.lowercase()
         val category = place.category.lowercase()
+        val venueType = place.venueType.orEmpty()
         return when {
             category.contains("mosque") || category.contains("islamic") -> "tourist-mosque"
             category.contains("halal") -> "tourist-halal"
-            category.contains("cafe") || category.contains("pub") || category.contains("bar") ||
-                category.contains("restaurant") || category.contains("fast food") ||
-                category.contains("food") -> "tourist-food"
+            place.vegetarianStatus != null || place.veganStatus != null -> "tourist-vegetarian-vegan"
+            venueType == "Cafés" || category.contains("cafe") -> "tourist-cafe"
+            venueType == "Bakeries" || category.contains("bakery") -> "tourist-bakery"
+            venueType == "Ice Cream Parlours" || category.contains("ice cream") -> "tourist-ice-cream"
+            venueType == "Fast Food" || category.contains("fast food") -> "tourist-fast-food"
+            venueType == "Street Food" -> "tourist-street-food"
+            venueType == "Pubs & Bars" || category.contains("pub") || category.contains("bar") -> "tourist-pubs-bars"
+            category.contains("restaurant") || category.contains("food") || venueType == "Restaurants" ||
+                venueType == "Food Courts" -> "tourist-food"
             category.contains("beach") || category.contains("park") || category.contains("garden") ||
                 category.contains("nature") || category.contains("wood") -> "tourist-nature"
             category.contains("historic") || category.contains("museum") || category.contains("gallery") ||
@@ -465,10 +515,9 @@ class TouristExplorerActivity : AppCompatActivity(), LocationListener {
     private fun displayGroup(place: TouristPlace): String = when (markerIcon(place)) {
         "tourist-mosque" -> "Mosques"
         "tourist-halal" -> "Halal food"
-        "tourist-food" -> "Food & drink"
-        "tourist-cafe" -> "Cafés"
-        "tourist-pub" -> "Pubs"
-        "tourist-restaurant" -> "Restaurants"
+        "tourist-food", "tourist-cafe", "tourist-bakery", "tourist-ice-cream",
+        "tourist-fast-food", "tourist-street-food", "tourist-vegetarian-vegan",
+        "tourist-pubs-bars" -> "Food & drink"
         "tourist-nature" -> "Nature"
         "tourist-culture" -> "Culture"
         "tourist-attraction" -> "Attractions"
@@ -518,8 +567,13 @@ class TouristExplorerActivity : AppCompatActivity(), LocationListener {
         }
     }
 
+    private fun matchesVenueTypeFilters(place: TouristPlace): Boolean {
+        if (selectedVenueTypes.isEmpty()) return true
+        return place.venueType in selectedVenueTypes
+    }
+
     private fun matchesDietaryFilters(place: TouristPlace): Boolean {
-        if (selectedCategory != "Food & drink" || selectedDietaryFilters.isEmpty()) return true
+        if (selectedDietaryFilters.isEmpty()) return true
         return selectedDietaryFilters.any { filter ->
             when (filter) {
                 "Halal" -> place.halalStatus != null
@@ -534,7 +588,7 @@ class TouristExplorerActivity : AppCompatActivity(), LocationListener {
     private fun updatePlacesSource() {
         if (!placesLayerReady) addPlacesLayerIfPossible()
         val features = discoveredPlaces.filter { place ->
-            displayGroup(place) in visibleTypes && matchesDietaryFilters(place)
+            displayGroup(place) in visibleTypes && matchesVenueTypeFilters(place) && matchesDietaryFilters(place)
         }.map { place ->
             val properties = JsonObject().apply {
                 addProperty("place_id", place.id)
@@ -615,7 +669,11 @@ class TouristExplorerActivity : AppCompatActivity(), LocationListener {
             })
         }
         val placeType = markerIcon(place)
-        val isFoodPlace = placeType == "tourist-food" || placeType == "tourist-halal"
+        val isFoodPlace = placeType in setOf(
+            "tourist-food", "tourist-halal", "tourist-cafe", "tourist-bakery",
+            "tourist-ice-cream", "tourist-fast-food", "tourist-street-food",
+            "tourist-vegetarian-vegan", "tourist-pubs-bars"
+        )
         if (isFoodPlace) {
             place.cuisine?.let { cuisine ->
                 content.addView(TextView(this).apply {
