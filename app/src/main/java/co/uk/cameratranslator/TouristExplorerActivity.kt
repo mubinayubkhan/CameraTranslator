@@ -760,7 +760,10 @@ class TouristExplorerActivity : AppCompatActivity(), LocationListener {
             "tourist-attraction", "tourist-nature", "tourist-culture"
         )
         if (showPhotosAction) {
-            addPopupAction("PHOTOS") { showPlacePhotos(place) }
+            addPopupAction("PHOTOS") {
+                dismissPlacePopup()
+                showPlacePhotos(place)
+            }
         }
         addPopupAction("NAVIGATE") {
             val destination = android.net.Uri.parse("google.navigation:q=${place.latitude},${place.longitude}")
