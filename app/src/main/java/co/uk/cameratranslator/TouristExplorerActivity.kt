@@ -193,41 +193,40 @@ class TouristExplorerActivity : AppCompatActivity(), LocationListener {
         } else emptyList()
         val stagedVisibleTypes = visibleTypes.toMutableSet()
         val stagedDietaryFilters = selectedDietaryFilters.toMutableSet()
+        val checkboxViews = linkedMapOf<String, com.google.android.material.checkbox.MaterialCheckBox>()
 
         val panel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(24), dp(8), dp(24), dp(4))
+            setPadding(dp(22), dp(8), dp(22), dp(8))
         }
         fun addSectionHeading(label: String) {
             panel.addView(TextView(this).apply {
                 text = label
                 textSize = 12f
                 typeface = Typeface.DEFAULT_BOLD
-                setTextColor(Color.rgb(214, 181, 109))
+                setTextColor(Color.rgb(232, 199, 123))
                 setPadding(0, dp(10), 0, dp(5))
             })
         }
         fun addFilterCheckbox(label: String, checked: Boolean, onChanged: (Boolean) -> Unit) {
-            panel.addView(com.google.android.material.checkbox.MaterialCheckBox(this).apply {
+            val checkbox = com.google.android.material.checkbox.MaterialCheckBox(this).apply {
                 text = label
                 isChecked = checked
                 setTextColor(Color.rgb(245, 242, 232))
                 buttonTintList = android.content.res.ColorStateList(
-                    arrayOf(
-                        intArrayOf(android.R.attr.state_checked),
-                        intArrayOf()
-                    ),
-                    intArrayOf(Color.rgb(214, 181, 109), Color.rgb(190, 198, 190))
+                    arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
+                    intArrayOf(Color.rgb(232, 199, 123), Color.rgb(190, 198, 190))
                 )
                 setOnCheckedChangeListener { _, isChecked -> onChanged(isChecked) }
-            })
+            }
+            checkboxViews[label] = checkbox
+            panel.addView(checkbox)
         }
 
         addSectionHeading("MAP CATEGORIES")
         categoryOptions.forEach { category ->
             addFilterCheckbox(category, category in stagedVisibleTypes) { checked ->
-                if (checked) stagedVisibleTypes.add(category)
-                else stagedVisibleTypes.remove(category)
+                if (checked) stagedVisibleTypes.add(category) else stagedVisibleTypes.remove(category)
             }
         }
         if (dietaryOptions.isNotEmpty()) {
@@ -244,26 +243,87 @@ class TouristExplorerActivity : AppCompatActivity(), LocationListener {
             isFillViewport = true
             addView(panel)
         }
-        AlertDialog.Builder(this)
-            .setTitle("Map filters")
-            .setView(scroll)
-            .setNeutralButton("Show all") { _, _ ->
-                visibleTypes.clear()
-                visibleTypes.addAll(categoryOptions)
-                selectedDietaryFilters.clear()
-                updateFilterSummary()
-                updatePlacesSource()
+        val dialogContent = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(scroll, LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f
+            ))
+        }
+        val actions = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            setPadding(dp(12), dp(8), dp(12), dp(12))
+        }
+        fun actionButton(label: String, emphasized: Boolean = false, action: () -> Unit): TextView {
+            return TextView(this).apply {
+                text = label
+                gravity = Gravity.CENTER
+                textSize = 12f
+                typeface = Typeface.DEFAULT_BOLD
+                setTextColor(if (emphasized) Color.rgb(9, 48, 37) else Color.rgb(232, 199, 123))
+                setPadding(dp(10), dp(11), dp(10), dp(11))
+                background = GradientDrawable().apply {
+                    cornerRadius = dp(10).toFloat()
+                    if (emphasized) {
+                        setColor(Color.rgb(232, 199, 123))
+                    } else {
+                        setColor(Color.rgb(31, 75, 60))
+                        setStroke(dp(1), Color.rgb(117, 145, 112))
+                    }
+                }
+                setOnClickListener { action() }
             }
-            .setNegativeButton("Cancel", null)
-            .setPositiveButton("Apply") { _, _ ->
-                visibleTypes.clear()
-                visibleTypes.addAll(stagedVisibleTypes)
-                selectedDietaryFilters.clear()
-                selectedDietaryFilters.addAll(stagedDietaryFilters)
-                updateFilterSummary()
-                updatePlacesSource()
+        }
+        val dialog = AlertDialog.Builder(this)
+            .setCustomTitle(TextView(this).apply {
+                text = "Map filters"
+                textSize = 20f
+                typeface = Typeface.DEFAULT_BOLD
+                setTextColor(Color.rgb(247, 243, 228))
+                setPadding(dp(24), dp(18), dp(24), dp(8))
+            })
+            .setView(dialogContent)
+            .create()
+
+        actions.addView(actionButton("SHOW ALL") {
+            stagedVisibleTypes.clear()
+            stagedVisibleTypes.addAll(categoryOptions)
+            stagedDietaryFilters.clear()
+            checkboxViews.forEach { (label, checkbox) ->
+                checkbox.isChecked = label in stagedVisibleTypes || label in stagedDietaryFilters
             }
-            .show()
+        }, LinearLayout.LayoutParams(0, dp(44), 1f).apply { marginEnd = dp(5) })
+        actions.addView(actionButton("CLEAR ALL") {
+            stagedVisibleTypes.clear()
+            stagedDietaryFilters.clear()
+            checkboxViews.values.forEach { it.isChecked = false }
+        }, LinearLayout.LayoutParams(0, dp(44), 1f).apply { marginStart = dp(5); marginEnd = dp(5) })
+        actions.addView(actionButton("CANCEL") {
+            dialog.dismiss()
+        }, LinearLayout.LayoutParams(0, dp(44), 1f).apply { marginStart = dp(5); marginEnd = dp(5) })
+        actions.addView(actionButton("APPLY", true) {
+            visibleTypes.clear()
+            visibleTypes.addAll(stagedVisibleTypes)
+            selectedDietaryFilters.clear()
+            selectedDietaryFilters.addAll(stagedDietaryFilters)
+            updateFilterSummary()
+            updatePlacesSource()
+            dialog.dismiss()
+        }, LinearLayout.LayoutParams(0, dp(44), 1f).apply { marginStart = dp(5) })
+        dialogContent.addView(actions)
+
+        dialog.setOnShowListener {
+            dialog.window?.setBackgroundDrawable(GradientDrawable().apply {
+                setColor(Color.rgb(8, 48, 37))
+                cornerRadius = dp(20).toFloat()
+                setStroke(dp(1), Color.rgb(214, 181, 109))
+            })
+        }
+        dialog.show()
+        dialog.window?.setLayout(
+            (resources.displayMetrics.widthPixels - dp(44)).coerceAtMost(dp(420)),
+            android.view.WindowManager.LayoutParams.WRAP_CONTENT
+        )
     }
 
     private fun updateFilterSummary() {
