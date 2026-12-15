@@ -178,31 +178,59 @@ class TouristExplorerActivity : AppCompatActivity(), LocationListener {
 
 
     private fun showExplorerFilters() {
-        if (selectedCategory != "Food & drink") {
+        if (discoveredPlaces.isEmpty()) {
             AlertDialog.Builder(this)
                 .setTitle("Map filters")
-                .setMessage("Food filters become available when Food & Drink is selected.")
+                .setMessage("Explore this area first. Available map categories will appear here.")
                 .setPositiveButton("Got it", null)
                 .show()
             return
         }
-        val options = arrayOf("Halal", "Vegetarian", "Vegan")
-        val checked = BooleanArray(options.size) { options[it] in selectedDietaryFilters }
+
+        val categoryOptions = discoveredPlaces.map { displayGroup(it) }.distinct().sorted()
+        val dietaryOptions = if (selectedCategory == "Food & drink") {
+            listOf("Halal", "Vegetarian", "Vegan")
+        } else emptyList()
+        val options = categoryOptions + dietaryOptions
+        val stagedVisibleTypes = visibleTypes.toMutableSet()
+        val stagedDietaryFilters = selectedDietaryFilters.toMutableSet()
+        val checked = BooleanArray(options.size) { index ->
+            if (index < categoryOptions.size) options[index] in stagedVisibleTypes
+            else options[index] in stagedDietaryFilters
+        }
+
         AlertDialog.Builder(this)
-            .setTitle("Food & Drink filters")
-            .setMultiChoiceItems(options, checked) { _, which, isChecked ->
-                if (isChecked) selectedDietaryFilters.add(options[which])
-                else selectedDietaryFilters.remove(options[which])
+            .setTitle("Map filters")
+            .setMessage(
+                if (dietaryOptions.isNotEmpty())
+                    "MAP CATEGORIES\\nChoose which types of places appear.\\n\\nFOOD PREFERENCES"
+                else "MAP CATEGORIES\\nChoose which types of places appear on the map."
+            )
+            .setMultiChoiceItems(options.toTypedArray(), checked) { _, which, isChecked ->
+                val option = options[which]
+                if (which < categoryOptions.size) {
+                    if (isChecked) stagedVisibleTypes.add(option)
+                    else stagedVisibleTypes.remove(option)
+                } else {
+                    if (isChecked) stagedDietaryFilters.add(option)
+                    else stagedDietaryFilters.remove(option)
+                }
             }
-            .setNeutralButton("Clear") { _, _ ->
+            .setNeutralButton("Show all") { _, _ ->
+                visibleTypes.clear()
+                visibleTypes.addAll(categoryOptions)
                 selectedDietaryFilters.clear()
                 updateFilterSummary()
-                if (discoveredPlaces.isNotEmpty()) updatePlacesSource()
+                updatePlacesSource()
             }
             .setNegativeButton("Cancel", null)
             .setPositiveButton("Apply") { _, _ ->
+                visibleTypes.clear()
+                visibleTypes.addAll(stagedVisibleTypes)
+                selectedDietaryFilters.clear()
+                selectedDietaryFilters.addAll(stagedDietaryFilters)
                 updateFilterSummary()
-                if (discoveredPlaces.isNotEmpty()) updatePlacesSource()
+                updatePlacesSource()
             }
             .show()
     }
@@ -210,10 +238,15 @@ class TouristExplorerActivity : AppCompatActivity(), LocationListener {
     private fun updateFilterSummary() {
         val summary = findViewById<TextView>(R.id.explorerActiveFilters)
         val button = findViewById<MaterialButton>(R.id.explorerFiltersButton)
-        val count = selectedDietaryFilters.size
-        button.text = if (count > 0) "☷  Filters ($count)" else "☷  Filters"
-        summary.text = if (selectedCategory == "Food & drink" && count > 0)
-            selectedDietaryFilters.joinToString(" • ")
+        val activeCategoryCount = visibleTypes.size
+        val dietaryCount = if (selectedCategory == "Food & drink") selectedDietaryFilters.size else 0
+        val count = dietaryCount + activeCategoryCount
+        button.text = if (count > 0) "☷  Filters" else "☷  Filters"
+        val activeLabels = selectedDietaryFilters.toList()
+        summary.text = if (selectedCategory == "Food & drink" && activeLabels.isNotEmpty())
+            activeLabels.joinToString(" • ")
+        else if (discoveredPlaces.isNotEmpty() && visibleTypes.isEmpty())
+            "No map categories selected"
         else "Explore by category"
     }
 
@@ -239,8 +272,9 @@ class TouristExplorerActivity : AppCompatActivity(), LocationListener {
                     discoveredPlaces = places
                     rebuildVisibilityFilters()
                     updatePlacesSource()
-                    locationStatus.text = if (places.isEmpty()) "No named places found here • try another area"
-                    else "${places.size} places found • tap a marker for details"
+                    if (places.isEmpty()) {
+                        locationStatus.text = "No named places found here • try another area"
+                    }
                 }.onFailure {
                     locationStatus.text = "Place search unavailable • please try again"
                     AlertDialog.Builder(this)
@@ -354,7 +388,11 @@ class TouristExplorerActivity : AppCompatActivity(), LocationListener {
     private fun rebuildVisibilityFilters() {
         val group = findViewById<com.google.android.material.chip.ChipGroup>(R.id.explorerVisibilityGroup)
         val types = discoveredPlaces.map { displayGroup(it) }.distinct().sorted()
-        if (visibleTypes.isEmpty()) visibleTypes.addAll(types)
+        // A new search replaces the previous result set, so reset visibility to
+        // every category returned by this search instead of carrying stale
+        // selections from the previous category/search into the new map.
+        visibleTypes.clear()
+        visibleTypes.addAll(types)
         group.removeAllViews()
         fun actionChip(label: String, action: () -> Unit) {
             group.addView(com.google.android.material.chip.Chip(this).apply {
