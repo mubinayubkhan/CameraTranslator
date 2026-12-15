@@ -74,6 +74,7 @@ class TouristExplorerActivity : AppCompatActivity(), LocationListener {
     private var discoveredPlaces: List<TouristPlace> = emptyList()
     private var placesLayerReady = false
     private var visibleTypes = mutableSetOf<String>()
+    private val selectedDietaryFilters = linkedSetOf<String>()
     private var placePopup: View? = null
     private var popupPointer: View? = null
     private var selectedPlace: TouristPlace? = null
@@ -99,6 +100,7 @@ class TouristExplorerActivity : AppCompatActivity(), LocationListener {
             map?.animateCamera(CameraUpdateFactory.zoomOut())
         }
         findViewById<MaterialButton>(R.id.explorerSearchAreaButton).setOnClickListener { exploreVisibleArea() }
+        findViewById<MaterialButton>(R.id.explorerFiltersButton).setOnClickListener { showExplorerFilters() }
         val locationSearch = findViewById<EditText>(R.id.explorerLocationSearchInput)
         val locationSearchButton = findViewById<MaterialButton>(R.id.explorerLocationSearchButton)
         locationSearchButton.setOnClickListener { searchForLocation() }
@@ -118,6 +120,11 @@ class TouristExplorerActivity : AppCompatActivity(), LocationListener {
                     R.id.categoryHalal -> "Halal food"
                     R.id.categoryMosques -> "Mosques"
                     else -> "All"
+                }
+                if (selectedCategory != "Food & drink" && selectedDietaryFilters.isNotEmpty()) {
+                    selectedDietaryFilters.clear()
+                    updateFilterSummary()
+                    if (discoveredPlaces.isNotEmpty()) updatePlacesSource()
                 }
             }
 
@@ -169,6 +176,46 @@ class TouristExplorerActivity : AppCompatActivity(), LocationListener {
         }
     }
 
+
+    private fun showExplorerFilters() {
+        if (selectedCategory != "Food & drink") {
+            AlertDialog.Builder(this)
+                .setTitle("Map filters")
+                .setMessage("Food filters become available when Food & Drink is selected.")
+                .setPositiveButton("Got it", null)
+                .show()
+            return
+        }
+        val options = arrayOf("Halal", "Vegetarian", "Vegan")
+        val checked = BooleanArray(options.size) { options[it] in selectedDietaryFilters }
+        AlertDialog.Builder(this)
+            .setTitle("Food & Drink filters")
+            .setMultiChoiceItems(options, checked) { _, which, isChecked ->
+                if (isChecked) selectedDietaryFilters.add(options[which])
+                else selectedDietaryFilters.remove(options[which])
+            }
+            .setNeutralButton("Clear") { _, _ ->
+                selectedDietaryFilters.clear()
+                updateFilterSummary()
+                if (discoveredPlaces.isNotEmpty()) updatePlacesSource()
+            }
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Apply") { _, _ ->
+                updateFilterSummary()
+                if (discoveredPlaces.isNotEmpty()) updatePlacesSource()
+            }
+            .show()
+    }
+
+    private fun updateFilterSummary() {
+        val summary = findViewById<TextView>(R.id.explorerActiveFilters)
+        val button = findViewById<MaterialButton>(R.id.explorerFiltersButton)
+        val count = selectedDietaryFilters.size
+        button.text = if (count > 0) "☷  Filters ($count)" else "☷  Filters"
+        summary.text = if (selectedCategory == "Food & drink" && count > 0)
+            selectedDietaryFilters.joinToString(" • ")
+        else "Explore by category"
+    }
 
     private fun exploreVisibleArea() {
         val currentMap = map ?: return
@@ -338,9 +385,24 @@ class TouristExplorerActivity : AppCompatActivity(), LocationListener {
         }
     }
 
+    private fun matchesDietaryFilters(place: TouristPlace): Boolean {
+        if (selectedCategory != "Food & drink" || selectedDietaryFilters.isEmpty()) return true
+        return selectedDietaryFilters.all { filter ->
+            when (filter) {
+                "Halal" -> place.halalStatus != null
+                "Vegetarian" -> place.vegetarianStatus in setOf("yes", "only") ||
+                    place.veganStatus in setOf("yes", "only")
+                "Vegan" -> place.veganStatus in setOf("yes", "only")
+                else -> true
+            }
+        }
+    }
+
     private fun updatePlacesSource() {
         if (!placesLayerReady) addPlacesLayerIfPossible()
-        val features = discoveredPlaces.filter { displayGroup(it) in visibleTypes }.map { place ->
+        val features = discoveredPlaces.filter { place ->
+            displayGroup(place) in visibleTypes && matchesDietaryFilters(place)
+        }.map { place ->
             val properties = JsonObject().apply {
                 addProperty("place_id", place.id)
                 addProperty("name", place.name)
@@ -353,6 +415,7 @@ class TouristExplorerActivity : AppCompatActivity(), LocationListener {
         (mapStyle?.getSource(PLACES_SOURCE_ID) as? GeoJsonSource)
             ?.setGeoJson(FeatureCollection.fromFeatures(features))
         dismissPlacePopup()
+        updateFilterSummary()
         locationStatus.text = "${features.size} of ${discoveredPlaces.size} places shown • adjust filters below"
     }
 
@@ -367,7 +430,7 @@ class TouristExplorerActivity : AppCompatActivity(), LocationListener {
         val hitHeight = dp(72).toFloat()
         val hitBelowAnchor = dp(12).toFloat()
         val nearest = discoveredPlaces
-            .filter { displayGroup(it) in visibleTypes }
+            .filter { displayGroup(it) in visibleTypes && matchesDietaryFilters(it) }
             .mapNotNull { place ->
                 val markerPoint = currentMap.projection.toScreenLocation(
                     LatLng(place.latitude, place.longitude)
