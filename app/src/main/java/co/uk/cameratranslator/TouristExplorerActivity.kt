@@ -748,6 +748,27 @@ class TouristExplorerActivity : AppCompatActivity(), LocationListener {
                 catch (_: Exception) { Toast.makeText(this@TouristExplorerActivity, "Website could not be opened", Toast.LENGTH_SHORT).show() }
             }
         }
+        val showPhotosAction = placeType in setOf(
+            "tourist-attraction", "tourist-nature", "tourist-culture"
+        )
+        if (showPhotosAction) {
+            addPopupAction("PHOTOS") {
+                val searchTerms = buildList {
+                    add(place.name)
+                    if (place.address.isNotBlank()) add(place.address)
+                    else add(String.format(Locale.ROOT, "%.5f, %.5f", place.latitude, place.longitude))
+                }.joinToString(" ")
+                val photosUri = android.net.Uri.parse(
+                    "https://www.google.com/search?tbm=isch&q=" +
+                        android.net.Uri.encode("$searchTerms photos")
+                )
+                try {
+                    startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, photosUri))
+                } catch (_: Exception) {
+                    Toast.makeText(this@TouristExplorerActivity, "Photos search could not be opened", Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
         addPopupAction("NAVIGATE") {
             val destination = android.net.Uri.parse("google.navigation:q=${place.latitude},${place.longitude}")
             val mapsIntent = android.content.Intent(android.content.Intent.ACTION_VIEW, destination).apply {
