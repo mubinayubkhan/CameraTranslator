@@ -101,6 +101,17 @@
                 android:textColorHint="#D0E1D8"
                 android:textSize="14sp" />
             <com.google.android.material.button.MaterialButton
+                android:id="@+id/explorerLocationClearButton"
+                style="@style/Widget.MaterialComponents.Button.TextButton"
+                android:layout_width="36dp"
+                android:layout_height="42dp"
+                android:contentDescription="Clear location search"
+                android:minWidth="0dp"
+                android:visibility="gone"
+                android:text="×"
+                android:textColor="@color/gold"
+                android:textSize="22sp" />
+            <com.google.android.material.button.MaterialButton
                 android:id="@+id/explorerLocationSearchButton"
                 android:layout_width="wrap_content"
                 android:layout_height="42dp"
