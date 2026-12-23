@@ -42,11 +42,88 @@ export default {
       },
     });
     if (request.method !== "POST") return json({ error: "method_not_allowed" }, 405);
-    if (!env.OVERPASS_API_KEY) return json({ error: "server_not_configured" }, 503);
 
     let input;
     try { input = await request.json(); }
     catch { return json({ error: "invalid_json" }, 400); }
+
+    // Trustpilot lookups are on-demand and cached independently from Overpass.
+    if (input?.action === "trustpilot_details" || input?.action === "trustpilot_reviews") {
+      if (!env.OPENWEB_NINJA_API_KEY) return json({ error: "trustpilot_not_configured" }, 503);
+      const rawDomain = String(input.domain || "").trim().toLowerCase();
+      const domain = rawDomain.replace(/^https?:\\/\\//, "").replace(/^www\\./, "").split(/[/?#]/)[0];
+      if (!domain || domain.length > 253 ||
+          !/^[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?\\.[a-z]{2,}$/i.test(domain)) {
+        return json({ error: "invalid_domain" }, 400);
+      }
+      const locale = /^[a-z]{2}-[A-Z]{2}$/.test(String(input.locale || ""))
+        ? String(input.locale) : "es-ES";
+      const endpoint = input.action === "trustpilot_reviews" ? "company-reviews" : "company-details";
+      const cacheKey = new Request(
+        `https://tourist-explorer-cache.invalid/trustpilot/v1/${endpoint}/${encodeURIComponent(domain)}/${locale}`
+      );
+      const cache = caches.default;
+      const cached = await cache.match(cacheKey);
+      if (cached) {
+        const headers = new Headers(cached.headers);
+        headers.set("X-Trustpilot-Cache", "HIT");
+        return new Response(cached.body, { status: cached.status, headers });
+      }
+      const upstreamUrl = new URL(`https://api.openwebninja.com/trustpilot-company-and-reviews/${endpoint}`);
+      upstreamUrl.searchParams.set("company_domain", domain);
+      upstreamUrl.searchParams.set("locale", locale);
+      if (endpoint === "company-reviews") {
+        upstreamUrl.searchParams.set("page", "1");
+        upstreamUrl.searchParams.set("sort", "most_relevant");
+        upstreamUrl.searchParams.set("date_posted", "any");
+      }
+      let upstream;
+      try {
+        upstream = await fetch(upstreamUrl.toString(), {
+          method: "GET",
+          headers: { "x-api-key": env.OPENWEB_NINJA_API_KEY, "Accept": "application/json" },
+        });
+      } catch {
+        return json({ error: "trustpilot_unreachable" }, 502);
+      }
+      const raw = await upstream.text();
+      if (!upstream.ok) {
+        return json({
+          error: "trustpilot_upstream_error",
+          upstream_status: upstream.status,
+          message: raw.slice(0, 300),
+        }, upstream.status === 429 ? 429 : 502);
+      }
+      let payload;
+      try { payload = JSON.parse(raw); }
+      catch { return json({ error: "trustpilot_invalid_response" }, 502); }
+      const result = endpoint === "company-details"
+        ? payload?.data?.company
+        : payload?.data;
+      if (!result) return json({ error: "trustpilot_company_not_found" }, 404);
+      if (endpoint === "company-details") {
+        const returnedDomain = String(result.domain || "").toLowerCase().replace(/^www\\./, "");
+        if (returnedDomain !== domain) return json({ error: "trustpilot_domain_mismatch" }, 409);
+      } else {
+        const returnedDomain = String(payload?.data?.reviews?.[0]?.company_domain || "").toLowerCase().replace(/^www\\./, "");
+        if (returnedDomain && returnedDomain !== domain) return json({ error: "trustpilot_domain_mismatch" }, 409);
+      }
+      const response = json(endpoint === "company-details"
+        ? { company: result }
+        : { reviews: result.reviews || [], total_reviews: result.total_reviews || 0,
+            rating_distribution: result.rating_distribution || {}, review_language_distribution: result.review_language_distribution || {} });
+      const ttl = endpoint === "company-details" ? 86400 : 21600;
+      const cacheResponse = new Response(response.clone().body, {
+        status: 200,
+        headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": `public, max-age=${ttl}` },
+      });
+      ctx.waitUntil(cache.put(cacheKey, cacheResponse));
+      const headers = new Headers(response.headers);
+      headers.set("X-Trustpilot-Cache", "MISS");
+      return new Response(response.body, { status: 200, headers });
+    }
+
+    if (!env.OVERPASS_API_KEY) return json({ error: "server_not_configured" }, 503);
 
     const box = input?.bbox;
     const category = input?.category;
