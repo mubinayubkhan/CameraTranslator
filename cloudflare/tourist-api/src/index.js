@@ -53,7 +53,7 @@ export default {
       const rawDomain = String(input.domain || "").trim().toLowerCase();
       const domain = rawDomain.replace(/^https?:\/\//, "").replace(/^www\./, "").split(/[/?#]/)[0];
       if (!domain || domain.length > 253 ||
-          !/^[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?\\.[a-z]{2,}$/i.test(domain)) {
+          !/^[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?\.[a-z]{2,}$/i.test(domain)) {
         return json({ error: "invalid_domain" }, 400);
       }
       const locale = /^[a-z]{2}-[A-Z]{2}$/.test(String(input.locale || ""))
