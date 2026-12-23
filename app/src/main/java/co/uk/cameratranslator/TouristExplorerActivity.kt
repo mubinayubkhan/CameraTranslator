@@ -142,7 +142,7 @@ class TouristExplorerActivity : AppCompatActivity(), LocationListener {
         locationSearchButton.setOnClickListener { performSearch() }
         locationSearch.setOnEditorActionListener { _, actionId, _ ->
             if (actionId == EditorInfo.IME_ACTION_SEARCH) {
-                searchForLocation()
+                performSearch()
                 true
             } else false
         }
@@ -833,19 +833,36 @@ class TouristExplorerActivity : AppCompatActivity(), LocationListener {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER
             setPadding(0, dp(10), 0, 0)
         }
-        fun addPopupAction(label: String, action: () -> Unit) {
-            actions.addView(TextView(this).apply {
-                text = label; gravity = Gravity.CENTER
-                setTextColor(Color.rgb(232, 199, 123)); textSize = 11f
-                typeface = Typeface.DEFAULT_BOLD
-                setPadding(dp(9), dp(9), dp(9), dp(9))
+        fun addPopupAction(label: String, pictogram: String, action: () -> Unit) {
+            val item = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER
+                setPadding(dp(5), dp(7), dp(5), dp(7))
                 background = GradientDrawable().apply {
-                    setColor(Color.rgb(39, 83, 67)); cornerRadius = dp(9).toFloat()
+                    setColor(Color.rgb(39, 83, 67)); cornerRadius = dp(10).toFloat()
                     setStroke(dp(1), Color.rgb(93, 126, 103))
                 }
+                isClickable = true
+                isFocusable = true
                 setOnClickListener { action() }
-            }, LinearLayout.LayoutParams(0, dp(40), 1f).apply {
-                marginEnd = dp(5); marginStart = dp(5)
+            }
+            item.addView(TextView(this).apply {
+                text = pictogram
+                gravity = Gravity.CENTER
+                setTextColor(Color.rgb(232, 199, 123))
+                textSize = 21f
+                typeface = Typeface.DEFAULT_BOLD
+            }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(27)))
+            item.addView(TextView(this).apply {
+                text = label
+                gravity = Gravity.CENTER
+                setTextColor(Color.rgb(245, 242, 232))
+                textSize = 9f
+                typeface = Typeface.DEFAULT_BOLD
+                maxLines = 1
+            }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(17)))
+            actions.addView(item, LinearLayout.LayoutParams(0, dp(58), 1f).apply {
+                marginEnd = dp(4); marginStart = dp(4)
             })
         }
         place.phone?.let { phone ->
