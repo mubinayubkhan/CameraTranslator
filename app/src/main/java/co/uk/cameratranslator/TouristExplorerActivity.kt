@@ -811,10 +811,10 @@ class TouristExplorerActivity : AppCompatActivity(), LocationListener {
     )
 
     private fun showTrustpilot(place: TouristPlace) {
+        val website = place.website.orEmpty().trim()
         val domain = try {
             android.net.Uri.parse(
-                if (place.website!!.startsWith("http", true)) place.website
-                else "https://${place.website}"
+                if (website.startsWith("http", true)) website else "https://$website"
             ).host?.lowercase()?.removePrefix("www.")
         } catch (_: Exception) { null }
         if (domain.isNullOrBlank()) {
