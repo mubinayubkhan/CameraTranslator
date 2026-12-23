@@ -47,6 +47,52 @@ export default {
     try { input = await request.json(); }
     catch { return json({ error: "invalid_json" }, 400); }
 
+
+    // Nationwide OpenStreetMap business/place search (Portugal + Spain).
+    if (input?.action === "business_search") {
+      const query = String(input.query || "").trim().slice(0, 160);
+      if (query.length < 2) return json({ error: "query_too_short" }, 400);
+      const cacheKey = new Request(
+        `https://tourist-explorer-cache.invalid/business-search/v1/${encodeURIComponent(query.toLowerCase())}`
+      );
+      const cache = caches.default;
+      const cached = await cache.match(cacheKey);
+      if (cached) {
+        const headers = new Headers(cached.headers);
+        headers.set("X-Business-Search-Cache", "HIT");
+        return new Response(cached.body, { status: cached.status, headers });
+      }
+      const upstreamUrl = new URL("https://nominatim.openstreetmap.org/search");
+      upstreamUrl.searchParams.set("q", query);
+      upstreamUrl.searchParams.set("countrycodes", "es,pt");
+      upstreamUrl.searchParams.set("format", "jsonv2");
+      upstreamUrl.searchParams.set("addressdetails", "1");
+      upstreamUrl.searchParams.set("extratags", "1");
+      upstreamUrl.searchParams.set("namedetails", "1");
+      upstreamUrl.searchParams.set("limit", "8");
+      let upstream;
+      try {
+        upstream = await fetch(upstreamUrl.toString(), {
+          headers: { "Accept": "application/json", "User-Agent": "CameraTranslator-TouristExplorer/1.5 (Android app)" },
+        });
+      } catch {
+        return json({ error: "business_search_unavailable" }, 502);
+      }
+      if (!upstream.ok) return json({ error: "business_search_upstream_error", upstream_status: upstream.status }, 502);
+      let results;
+      try { results = await upstream.json(); }
+      catch { return json({ error: "business_search_invalid_response" }, 502); }
+      const response = json({ results: Array.isArray(results) ? results : [] });
+      const cachedResponse = new Response(response.clone().body, {
+        status: 200,
+        headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "public, max-age=86400" },
+      });
+      ctx.waitUntil(cache.put(cacheKey, cachedResponse));
+      const headers = new Headers(response.headers);
+      headers.set("X-Business-Search-Cache", "MISS");
+      return new Response(response.body, { status: 200, headers });
+    }
+
     // Trustpilot lookups are on-demand and cached independently from Overpass.
     if (input?.action === "trustpilot_details" || input?.action === "trustpilot_reviews") {
       if (!env.OPENWEB_NINJA_API_KEY) return json({ error: "trustpilot_not_configured" }, 503);
