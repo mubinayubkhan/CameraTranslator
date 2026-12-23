@@ -750,6 +750,9 @@ class TouristExplorerActivity : AppCompatActivity(), LocationListener {
                 }
             }
         }
+        if (!place.website.isNullOrBlank()) {
+            addPopupAction("TRUSTPILOT") { showTrustpilot(place) }
+        }
         place.website?.let { url ->
             addPopupAction("WEBSITE") {
                 try { startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url))) }
@@ -806,6 +809,112 @@ class TouristExplorerActivity : AppCompatActivity(), LocationListener {
         val author: String,
         val licence: String
     )
+
+    private fun showTrustpilot(place: TouristPlace) {
+        val domain = try {
+            android.net.Uri.parse(
+                if (place.website!!.startsWith("http", true)) place.website
+                else "https://${place.website}"
+            ).host?.lowercase()?.removePrefix("www.")
+        } catch (_: Exception) { null }
+        if (domain.isNullOrBlank()) {
+            Toast.makeText(this, "This business has no valid website domain", Toast.LENGTH_SHORT).show()
+            return
+        }
+        Toast.makeText(this, "Checking Trustpilot…", Toast.LENGTH_SHORT).show()
+        photoExecutor.execute {
+            val details = requestTrustpilot("trustpilot_details", domain)
+            runOnUiThread {
+                val company = details?.optJSONObject("company")
+                if (company == null) {
+                    Toast.makeText(this, "No matching Trustpilot profile found", Toast.LENGTH_LONG).show()
+                    return@runOnUiThread
+                }
+                val companyDomain = company.optString("domain").lowercase().removePrefix("www.")
+                if (companyDomain != domain) {
+                    Toast.makeText(this, "Trustpilot business match could not be verified", Toast.LENGTH_LONG).show()
+                    return@runOnUiThread
+                }
+                val rating = company.optDouble("rating", 0.0)
+                val count = company.optInt("review_count", 0)
+                val message = buildString {
+                    append(company.optString("name"))
+                    append("\\nTrustScore: ")
+                    append(if (rating > 0) String.format(Locale.US, "%.1f / 5", rating) else "Not rated")
+                    append("\\nReviews: ")
+                    append(count)
+                    append("\\n\\nRatings are provided by Trustpilot. Review count and score reflect the returned company profile.")
+                }
+                AlertDialog.Builder(this)
+                    .setTitle("★ Trustpilot")
+                    .setMessage(message)
+                    .setPositiveButton("VIEW REVIEWS") { _, _ -> loadTrustpilotReviews(domain, company.optString("name")) }
+                    .setNegativeButton("CLOSE", null)
+                    .show()
+            }
+        }
+    }
+
+    private fun loadTrustpilotReviews(domain: String, companyName: String) {
+        Toast.makeText(this, "Loading Trustpilot reviews…", Toast.LENGTH_SHORT).show()
+        photoExecutor.execute {
+            val result = requestTrustpilot("trustpilot_reviews", domain)
+            runOnUiThread {
+                val reviews = result?.optJSONArray("reviews")
+                if (reviews == null || reviews.length() == 0) {
+                    Toast.makeText(this, "No Trustpilot reviews were returned", Toast.LENGTH_LONG).show()
+                    return@runOnUiThread
+                }
+                val lines = buildString {
+                    for (i in 0 until minOf(reviews.length(), 5)) {
+                        val review = reviews.optJSONObject(i) ?: continue
+                        if (isNotEmpty()) append("\\n\\n——————————\\n\\n")
+                        append("★ ".repeat(review.optInt("review_rating", 0).coerceIn(0, 5)))
+                        append(review.optString("review_title"))
+                        append("\\n")
+                        append(review.optString("review_text"))
+                        append("\\n")
+                        append(review.optString("consumer_name", "Trustpilot user"))
+                        append(" • ")
+                        append(review.optString("review_time").take(10))
+                        if (review.optBoolean("review_is_verified")) append(" • Verified")
+                    }
+                }
+                AlertDialog.Builder(this)
+                    .setTitle("$companyName • Trustpilot reviews")
+                    .setMessage(lines)
+                    .setPositiveButton("CLOSE", null)
+                    .show()
+            }
+        }
+    }
+
+    private fun requestTrustpilot(action: String, domain: String): JSONObject? {
+        var connection: HttpURLConnection? = null
+        return try {
+            val payload = JSONObject().apply {
+                put("action", action)
+                put("domain", domain)
+                put("locale", "es-ES")
+            }
+            connection = (URL(TouristPlaceRepository.WORKER_URL).openConnection() as HttpURLConnection).apply {
+                requestMethod = "POST"
+                connectTimeout = 12000
+                readTimeout = 20000
+                doOutput = true
+                setRequestProperty("Content-Type", "application/json; charset=UTF-8")
+                setRequestProperty("Accept", "application/json")
+            }
+            connection.outputStream.use { it.write(payload.toString().toByteArray(Charsets.UTF_8)) }
+            if (connection.responseCode !in 200..299) return null
+            val body = connection.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+            JSONObject(body)
+        } catch (_: Exception) {
+            null
+        } finally {
+            connection?.disconnect()
+        }
+    }
 
     private fun showPlacePhotos(place: TouristPlace) {
         if (photoGalleryOverlay != null) return
