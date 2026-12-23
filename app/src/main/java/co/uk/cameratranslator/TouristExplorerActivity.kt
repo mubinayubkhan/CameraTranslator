@@ -576,8 +576,8 @@ class TouristExplorerActivity : AppCompatActivity(), LocationListener {
                     updatePlacesSource()
                     map?.animateCamera(CameraUpdateFactory.newLatLngZoom(LatLng(place.latitude, place.longitude), 16.5))
                     locationStatus.text = "Showing \${place.name} • Clear to restore map"
-                    findViewById<FrameLayout>(android.R.id.content).postDelayed({
-                        if (businessSearchActive) showPlacePopup(place)
+                    mapView.postDelayed({
+                        if (businessSearchActive && !isFinishing && !isDestroyed) showPlacePopup(place)
                     }, 450)
                     dialog.dismiss()
                 }
