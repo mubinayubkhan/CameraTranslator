@@ -168,7 +168,7 @@ class TouristPlaceRepository {
     }
 
     companion object {
-        private const val WORKER_URL =
+        const val WORKER_URL =
             "https://camera-translator-tourist-api.mubin-ayub-khan.workers.dev"
     }
 }
