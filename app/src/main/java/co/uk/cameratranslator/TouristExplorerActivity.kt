@@ -89,6 +89,7 @@ class TouristExplorerActivity : AppCompatActivity(), LocationListener {
     private var placePopup: View? = null
     private var popupPointer: View? = null
     private var selectedPlace: TouristPlace? = null
+    private var businessSearchActive = false
 
     private val preferences by lazy {
         getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -112,6 +113,7 @@ class TouristExplorerActivity : AppCompatActivity(), LocationListener {
         }
         findViewById<MaterialButton>(R.id.explorerSearchAreaButton).setOnClickListener { exploreVisibleArea() }
         findViewById<MaterialButton>(R.id.explorerFiltersButton).setOnClickListener { showExplorerFilters() }
+        findViewById<MaterialButton>(R.id.explorerClearMapButton).setOnClickListener { clearMapResults() }
         val locationSearch = findViewById<EditText>(R.id.explorerLocationSearchInput)
         val locationSearchButton = findViewById<MaterialButton>(R.id.explorerLocationSearchButton)
         val locationClearButton = findViewById<MaterialButton>(R.id.explorerLocationClearButton)
@@ -501,6 +503,7 @@ class TouristExplorerActivity : AppCompatActivity(), LocationListener {
                     if (status !in 200..299) throw IllegalStateException("Business search failed (HTTP $status)")
                     val array = JSONObject(body).optJSONArray("results") ?: org.json.JSONArray()
                     val places = ArrayList<TouristPlace>()
+                    val queryWords = query.lowercase(Locale.ROOT).split(Regex("[^\\p{L}\\p{N}]+")).filter { it.length >= 2 }
                     for (i in 0 until array.length()) {
                         val item = array.optJSONObject(i) ?: continue
                         val lat = item.optString("lat").toDoubleOrNull() ?: continue
@@ -511,6 +514,9 @@ class TouristExplorerActivity : AppCompatActivity(), LocationListener {
                         val name = named.optString("name").takeIf { it.isNotBlank() }
                             ?: address.substringBefore(",").ifBlank { query }
                         val kind = item.optString("type").replace('_', ' ').replaceFirstChar { it.uppercase() }
+                        val searchableName = name.lowercase(Locale.ROOT)
+                        if (queryWords.isNotEmpty() && !queryWords.all { searchableName.contains(it) }) continue
+                        if (kind.lowercase(Locale.ROOT) in setOf("residential", "administrative", "suburb", "neighbourhood")) continue
                         places.add(TouristPlace(
                             id = "search/${item.optString("osm_type")}/${item.optLong("osm_id")}",
                             name = name,
@@ -540,26 +546,78 @@ class TouristExplorerActivity : AppCompatActivity(), LocationListener {
                     locationStatus.text = "No matching businesses or places found"
                     return@runOnUiThread
                 }
-                val labels = result.map { "${it.name}\n${it.category} • ${it.address}" }.toTypedArray()
-                AlertDialog.Builder(this)
-                    .setTitle("Search results (${result.size})")
-                    .setItems(labels) { _, which ->
-                        val chosen = result[which]
-                        discoveredPlaces = listOf(chosen)
-                        visibleTypes.clear()
-                        visibleTypes.add(displayGroup(chosen))
-                        selectedVenueTypes.clear()
-                        selectedDietaryFilters.clear()
-                        updatePlacesSource()
-                        val target = LatLng(chosen.latitude, chosen.longitude)
-                        map?.animateCamera(CameraUpdateFactory.newLatLngZoom(target, 16.0))
-                        locationStatus.text = "Found ${chosen.name}"
-                        findViewById<FrameLayout>(android.R.id.content).postDelayed({ showPlacePopup(chosen) }, 450)
-                    }
-                    .setNegativeButton("CANCEL", null)
-                    .show()
+                showBusinessSearchResults(result)
             }
         }
+    }
+
+    private fun showBusinessSearchResults(results: List<TouristPlace>) {
+        val content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(18), dp(4), dp(18), dp(8)) }
+        val scroll = ScrollView(this).apply { addView(content) }
+        val dialog = AlertDialog.Builder(this)
+            .setCustomTitle(TextView(this).apply {
+                text = "SEARCH RESULTS  (\${results.size})"
+                textSize = 17f; typeface = Typeface.DEFAULT_BOLD
+                setTextColor(Color.rgb(232, 199, 123)); setPadding(dp(22), dp(18), dp(22), dp(8))
+            }).setView(scroll).setNegativeButton("CANCEL", null).create()
+        results.forEach { place ->
+            val item = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL; setPadding(dp(13), dp(12), dp(13), dp(12))
+                background = GradientDrawable().apply {
+                    setColor(Color.rgb(24, 68, 53)); cornerRadius = dp(12).toFloat()
+                    setStroke(dp(1), Color.rgb(117, 145, 112))
+                }
+                isClickable = true; isFocusable = true
+                setOnClickListener {
+                    businessSearchActive = true
+                    discoveredPlaces = listOf(place)
+                    visibleTypes.clear(); visibleTypes.add(displayGroup(place))
+                    selectedVenueTypes.clear(); selectedDietaryFilters.clear()
+                    updatePlacesSource()
+                    map?.animateCamera(CameraUpdateFactory.newLatLngZoom(LatLng(place.latitude, place.longitude), 16.5))
+                    locationStatus.text = "Showing \${place.name} • Clear to restore map"
+                    findViewById<FrameLayout>(android.R.id.content).postDelayed({
+                        if (businessSearchActive) showPlacePopup(place)
+                    }, 450)
+                    dialog.dismiss()
+                }
+            }
+            item.addView(TextView(this).apply {
+                text = place.name; textSize = 16f; typeface = Typeface.DEFAULT_BOLD
+                setTextColor(Color.rgb(247, 243, 228))
+            })
+            item.addView(TextView(this).apply {
+                text = place.category; textSize = 11f; setTextColor(Color.rgb(232, 199, 123))
+                setPadding(0, dp(4), 0, dp(3))
+            })
+            item.addView(TextView(this).apply {
+                text = place.address; textSize = 12f; setTextColor(Color.rgb(210, 220, 211))
+            })
+            content.addView(item, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
+        }
+        dialog.setOnShowListener {
+            dialog.window?.setBackgroundDrawable(GradientDrawable().apply {
+                setColor(Color.rgb(8, 48, 37)); cornerRadius = dp(20).toFloat()
+                setStroke(dp(1), Color.rgb(214, 181, 109))
+            })
+            dialog.getButton(AlertDialog.BUTTON_NEGATIVE)?.setTextColor(Color.rgb(232, 199, 123))
+        }
+        dialog.show()
+        dialog.window?.setLayout((resources.displayMetrics.widthPixels - dp(44)).coerceAtMost(dp(440)),
+            android.view.WindowManager.LayoutParams.WRAP_CONTENT)
+    }
+
+    private fun clearMapResults() {
+        businessSearchActive = false
+        discoveredPlaces = emptyList()
+        visibleTypes.clear(); selectedVenueTypes.clear(); selectedDietaryFilters.clear()
+        findViewById<com.google.android.material.chip.ChipGroup>(R.id.explorerVisibilityGroup).removeAllViews()
+        dismissPlacePopup()
+        (mapStyle?.getSource(PLACES_SOURCE_ID) as? GeoJsonSource)
+            ?.setGeoJson(FeatureCollection.fromFeatures(emptyArray()))
+        updateFilterSummary()
+        locationStatus.text = "Map cleared • move the map, then explore this area"
+        Toast.makeText(this, "Map results cleared", Toast.LENGTH_SHORT).show()
     }
 
     private fun searchForLocation() {
