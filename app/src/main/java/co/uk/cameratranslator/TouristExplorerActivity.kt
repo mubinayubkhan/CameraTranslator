@@ -80,6 +80,7 @@ class TouristExplorerActivity : AppCompatActivity(), LocationListener {
     private val photoExecutor = Executors.newFixedThreadPool(4)
     private var photoGalleryOverlay: View? = null
     private var selectedCategory = "All"
+    private var searchMode = "location"
     private var discoveredPlaces: List<TouristPlace> = emptyList()
     private var placesLayerReady = false
     private var visibleTypes = mutableSetOf<String>()
@@ -129,7 +130,16 @@ class TouristExplorerActivity : AppCompatActivity(), LocationListener {
         })
         locationClearButton.visibility =
             if (locationSearch.text.isNullOrEmpty()) View.GONE else View.VISIBLE
-        locationSearchButton.setOnClickListener { searchForLocation() }
+        val searchModeGroup = findViewById<com.google.android.material.chip.ChipGroup>(R.id.explorerSearchModeGroup)
+        searchModeGroup.setOnCheckedStateChangeListener { _, checkedIds ->
+            searchMode = if (checkedIds.contains(R.id.explorerSearchBusiness)) "business" else "location"
+            locationSearch.hint = if (searchMode == "business")
+                "Business or place, optionally add a city"
+            else "Search a city, postcode or address"
+            locationSearch.inputType = android.text.InputType.TYPE_CLASS_TEXT or
+                android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+        }
+        locationSearchButton.setOnClickListener { performSearch() }
         locationSearch.setOnEditorActionListener { _, actionId, _ ->
             if (actionId == EditorInfo.IME_ACTION_SEARCH) {
                 searchForLocation()
@@ -454,6 +464,104 @@ class TouristExplorerActivity : AppCompatActivity(), LocationListener {
         }
     }
 
+    private fun performSearch() {
+        if (searchMode == "business") searchForBusiness() else searchForLocation()
+    }
+
+    private fun searchForBusiness() {
+        val input = findViewById<EditText>(R.id.explorerLocationSearchInput)
+        val button = findViewById<MaterialButton>(R.id.explorerLocationSearchButton)
+        val query = input.text.toString().trim()
+        if (query.length < 2) {
+            input.error = "Enter a business or place name"
+            return
+        }
+        (getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager)
+            ?.hideSoftInputFromWindow(input.windowToken, 0)
+        input.clearFocus()
+        button.isEnabled = false
+        locationStatus.text = "Searching Portugal & Spain for $query…"
+        discoveryExecutor.execute {
+            val result = try {
+                val connection = (URL(TouristPlaceRepository.WORKER_URL).openConnection() as HttpURLConnection).apply {
+                    requestMethod = "POST"
+                    connectTimeout = 12000
+                    readTimeout = 30000
+                    doOutput = true
+                    setRequestProperty("Content-Type", "application/json; charset=UTF-8")
+                }
+                try {
+                    connection.outputStream.use {
+                        it.write(JSONObject().put("action", "business_search").put("query", query)
+                            .toString().toByteArray(Charsets.UTF_8))
+                    }
+                    val status = connection.responseCode
+                    val stream = if (status in 200..299) connection.inputStream else connection.errorStream
+                    val body = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
+                    if (status !in 200..299) throw IllegalStateException("Business search failed (HTTP $status)")
+                    val array = JSONObject(body).optJSONArray("results") ?: org.json.JSONArray()
+                    val places = ArrayList<TouristPlace>()
+                    for (i in 0 until array.length()) {
+                        val item = array.optJSONObject(i) ?: continue
+                        val lat = item.optString("lat").toDoubleOrNull() ?: continue
+                        val lon = item.optString("lon").toDoubleOrNull() ?: continue
+                        val extra = item.optJSONObject("extratags") ?: JSONObject()
+                        val named = item.optJSONObject("namedetails") ?: JSONObject()
+                        val address = item.optString("display_name")
+                        val name = named.optString("name").takeIf { it.isNotBlank() }
+                            ?: address.substringBefore(",").ifBlank { query }
+                        val kind = item.optString("type").replace('_', ' ').replaceFirstChar { it.uppercase() }
+                        places.add(TouristPlace(
+                            id = "search/${item.optString("osm_type")}/${item.optLong("osm_id")}",
+                            name = name,
+                            category = kind.ifBlank { "Place" },
+                            latitude = lat, longitude = lon, description = "",
+                            address = address,
+                            phone = extra.optString("phone").takeIf { it.isNotBlank() },
+                            website = extra.optString("website").takeIf { it.startsWith("http", true) },
+                            halalStatus = null, vegetarianStatus = null, veganStatus = null,
+                            cuisine = extra.optString("cuisine").takeIf { it.isNotBlank() },
+                            venueType = null
+                        ))
+                    }
+                    places
+                } finally { connection.disconnect() }
+            } catch (e: Exception) {
+                runOnUiThread {
+                    button.isEnabled = true
+                    locationStatus.text = "Business search unavailable"
+                    Toast.makeText(this, e.localizedMessage ?: "Please try again", Toast.LENGTH_LONG).show()
+                }
+                emptyList()
+            }
+            runOnUiThread {
+                button.isEnabled = true
+                if (result.isEmpty()) {
+                    locationStatus.text = "No matching businesses or places found"
+                    return@runOnUiThread
+                }
+                val labels = result.map { "${it.name}\\n${it.category} • ${it.address}" }.toTypedArray()
+                AlertDialog.Builder(this)
+                    .setTitle("Search results (${result.size})")
+                    .setItems(labels) { _, which ->
+                        val chosen = result[which]
+                        discoveredPlaces = listOf(chosen)
+                        visibleTypes.clear()
+                        visibleTypes.add(displayGroup(chosen))
+                        selectedVenueTypes.clear()
+                        selectedDietaryFilters.clear()
+                        updatePlacesSource()
+                        val target = LatLng(chosen.latitude, chosen.longitude)
+                        map?.animateCamera(CameraUpdateFactory.newLatLngZoom(target, 16.0))
+                        locationStatus.text = "Found ${chosen.name}"
+                        map?.postDelayed({ showPlacePopup(chosen) }, 450)
+                    }
+                    .setNegativeButton("CANCEL", null)
+                    .show()
+            }
+        }
+    }
+
     private fun searchForLocation() {
         val input = findViewById<EditText>(R.id.explorerLocationSearchInput)
         val button = findViewById<MaterialButton>(R.id.explorerLocationSearchButton)
@@ -741,7 +849,7 @@ class TouristExplorerActivity : AppCompatActivity(), LocationListener {
             })
         }
         place.phone?.let { phone ->
-            addPopupAction("CALL") {
+            addPopupAction("CALL", "☎") {
                 try {
                     startActivity(android.content.Intent(android.content.Intent.ACTION_DIAL,
                         android.net.Uri.parse("tel:${android.net.Uri.encode(phone)}")))
@@ -751,10 +859,10 @@ class TouristExplorerActivity : AppCompatActivity(), LocationListener {
             }
         }
         if (!place.website.isNullOrBlank()) {
-            addPopupAction("TRUSTPILOT") { showTrustpilot(place) }
+            addPopupAction("TRUSTPILOT", "★") { showTrustpilot(place) }
         }
         place.website?.let { url ->
-            addPopupAction("WEBSITE") {
+            addPopupAction("WEBSITE", "↗") {
                 try { startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url))) }
                 catch (_: Exception) { Toast.makeText(this@TouristExplorerActivity, "Website could not be opened", Toast.LENGTH_SHORT).show() }
             }
@@ -763,12 +871,12 @@ class TouristExplorerActivity : AppCompatActivity(), LocationListener {
             "tourist-attraction", "tourist-nature", "tourist-culture"
         )
         if (showPhotosAction) {
-            addPopupAction("PHOTOS") {
+            addPopupAction("PHOTOS", "▧") {
                 dismissPlacePopup()
                 showPlacePhotos(place)
             }
         }
-        addPopupAction("NAVIGATE") {
+        addPopupAction("NAVIGATE", "➤") {
             val destination = android.net.Uri.parse("google.navigation:q=${place.latitude},${place.longitude}")
             val mapsIntent = android.content.Intent(android.content.Intent.ACTION_VIEW, destination).apply {
                 setPackage("com.google.android.apps.maps")
