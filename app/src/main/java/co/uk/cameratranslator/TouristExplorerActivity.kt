@@ -540,7 +540,7 @@ class TouristExplorerActivity : AppCompatActivity(), LocationListener {
                     locationStatus.text = "No matching businesses or places found"
                     return@runOnUiThread
                 }
-                val labels = result.map { "${it.name}\\n${it.category} • ${it.address}" }.toTypedArray()
+                val labels = result.map { "${it.name}\n${it.category} • ${it.address}" }.toTypedArray()
                 AlertDialog.Builder(this)
                     .setTitle("Search results (${result.size})")
                     .setItems(labels) { _, which ->
@@ -554,7 +554,7 @@ class TouristExplorerActivity : AppCompatActivity(), LocationListener {
                         val target = LatLng(chosen.latitude, chosen.longitude)
                         map?.animateCamera(CameraUpdateFactory.newLatLngZoom(target, 16.0))
                         locationStatus.text = "Found ${chosen.name}"
-                        map?.postDelayed({ showPlacePopup(chosen) }, 450)
+                        findViewById<FrameLayout>(android.R.id.content).postDelayed({ showPlacePopup(chosen) }, 450)
                     }
                     .setNegativeButton("CANCEL", null)
                     .show()
