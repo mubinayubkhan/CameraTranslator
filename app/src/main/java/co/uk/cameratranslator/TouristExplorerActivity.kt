@@ -503,7 +503,13 @@ class TouristExplorerActivity : AppCompatActivity(), LocationListener {
                     if (status !in 200..299) throw IllegalStateException("Business search failed (HTTP $status)")
                     val array = JSONObject(body).optJSONArray("results") ?: org.json.JSONArray()
                     val places = ArrayList<TouristPlace>()
-                    val queryWords = query.lowercase(Locale.ROOT).split(Regex("[^\\p{L}\\p{N}]+")).filter { it.length >= 2 }
+                    val queryParts = query.split(",", limit = 2)
+                    val nameQuery = queryParts[0].trim()
+                    val locationQuery = queryParts.getOrNull(1)?.trim().orEmpty()
+                    val queryWords = nameQuery.lowercase(Locale.ROOT)
+                        .split(Regex("[^\\p{L}\\p{N}]+")).filter { it.length >= 2 }
+                    val locationWords = locationQuery.lowercase(Locale.ROOT)
+                        .split(Regex("[^\\p{L}\\p{N}]+")).filter { it.length >= 2 }
                     for (i in 0 until array.length()) {
                         val item = array.optJSONObject(i) ?: continue
                         val lat = item.optString("lat").toDoubleOrNull() ?: continue
@@ -515,7 +521,9 @@ class TouristExplorerActivity : AppCompatActivity(), LocationListener {
                             ?: address.substringBefore(",").ifBlank { query }
                         val kind = item.optString("type").replace('_', ' ').replaceFirstChar { it.uppercase() }
                         val searchableName = name.lowercase(Locale.ROOT)
+                        val searchableAddress = address.lowercase(Locale.ROOT)
                         if (queryWords.isNotEmpty() && !queryWords.all { searchableName.contains(it) }) continue
+                        if (locationWords.isNotEmpty() && !locationWords.all { searchableAddress.contains(it) }) continue
                         if (kind.lowercase(Locale.ROOT) in setOf("residential", "administrative", "suburb", "neighbourhood")) continue
                         places.add(TouristPlace(
                             id = "search/${item.optString("osm_type")}/${item.optLong("osm_id")}",
