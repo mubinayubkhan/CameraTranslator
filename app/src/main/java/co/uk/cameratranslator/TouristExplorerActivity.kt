@@ -564,7 +564,7 @@ class TouristExplorerActivity : AppCompatActivity(), LocationListener {
         val scroll = ScrollView(this).apply { addView(content) }
         val dialog = AlertDialog.Builder(this)
             .setCustomTitle(TextView(this).apply {
-                text = "SEARCH RESULTS  (\${results.size})"
+                text = "SEARCH RESULTS  (${results.size})"
                 textSize = 17f; typeface = Typeface.DEFAULT_BOLD
                 setTextColor(Color.rgb(232, 199, 123)); setPadding(dp(22), dp(18), dp(22), dp(8))
             }).setView(scroll).setNegativeButton("CANCEL", null).create()
