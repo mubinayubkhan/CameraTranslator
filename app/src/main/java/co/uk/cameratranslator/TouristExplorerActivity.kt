@@ -1400,7 +1400,7 @@ class TouristExplorerActivity : AppCompatActivity(), LocationListener {
             setPadding(dp(2), dp(6), dp(2), dp(2))
         })
         card.addView(TextView(this).apply {
-            text = "\${photo.author} • \${photo.licence}"
+            text = "${photo.author} • ${photo.licence}"
             textSize = 9f
             maxLines = 3
             setTextColor(Color.rgb(204, 211, 194))
@@ -1460,7 +1460,7 @@ class TouristExplorerActivity : AppCompatActivity(), LocationListener {
             LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f
         ))
         content.addView(TextView(this).apply {
-            text = "\${photo.title}\n\${photo.author}\n\${photo.licence}"
+            text = "${photo.title}\n${photo.author}\n${photo.licence}"
             textSize = 11f
             gravity = Gravity.CENTER
             setTextColor(Color.rgb(232, 224, 202))
