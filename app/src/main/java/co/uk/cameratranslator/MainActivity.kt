@@ -69,6 +69,8 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     private var voiceOriginal = ""
     private var voiceTranslated = ""
     private var continuousListening = false
+    private var voiceListening = false
+    private var voiceContinuousMode = false
     private val voiceHandler = android.os.Handler(android.os.Looper.getMainLooper())
 
     private val permission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -89,7 +91,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     }
 
     private val audioPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted) { continuousListening = true; findViewById<MaterialButton?>(R.id.voiceMicButton)?.text = "■  End conversation"; startVoiceRecognition() } else voiceStatus("Microphone permission is required for voice translation.")
+        if (granted) startVoiceSession(voiceContinuousMode) else voiceStatus("Microphone permission is required for voice translation.")
     }
 
     private val splashHandler = android.os.Handler(android.os.Looper.getMainLooper())
@@ -223,13 +225,25 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             updateVoiceLanguageLabels()
         }
         findViewById<MaterialButton>(R.id.voiceMicButton).setOnClickListener {
-            if (continuousListening) {
+            if (voiceListening) {
                 stopVoiceSession()
-                voiceStatus("Conversation paused.")
-            } else if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
-                startVoiceSession()
+                voiceStatus("Single-sentence capture cancelled.")
             } else {
-                audioPermission.launch(Manifest.permission.RECORD_AUDIO)
+                voiceContinuousMode = false
+                if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+                    startVoiceSession(false)
+                } else audioPermission.launch(Manifest.permission.RECORD_AUDIO)
+            }
+        }
+        findViewById<MaterialButton>(R.id.voiceContinuousButton).setOnClickListener {
+            if (voiceListening && continuousListening) {
+                stopVoiceSession()
+                voiceStatus("Continuous conversation ended.")
+            } else {
+                voiceContinuousMode = true
+                if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+                    startVoiceSession(true)
+                } else audioPermission.launch(Manifest.permission.RECORD_AUDIO)
             }
         }
         findViewById<MaterialButton>(R.id.voiceStopButton).setOnClickListener {
@@ -247,16 +261,18 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         findViewById<MaterialButton>(R.id.voiceSourceButton).text = source
         findViewById<MaterialButton>(R.id.voiceTargetButton).text = target
         findViewById<MaterialButton>(R.id.voiceMicButton).text =
-            if (continuousListening) "■  End conversation" else "🎙  Start conversation"
+            if (voiceListening && !continuousListening) "■  Stop recording" else "🎙  Translate sentence"
     }
 
-    private fun startVoiceSession() {
+    private fun startVoiceSession(continuous: Boolean) {
         if (!SpeechRecognizer.isRecognitionAvailable(this)) {
             voiceStatus("Speech recognition is not available on this device.")
             return
         }
-        continuousListening = true
-        findViewById<MaterialButton>(R.id.voiceMicButton).text = "■  End conversation"
+        voiceListening = true
+        continuousListening = continuous
+        findViewById<MaterialButton>(R.id.voiceMicButton).text = if (continuous) "Listening…" else "■  Stop recording"
+        findViewById<MaterialButton?>(R.id.voiceContinuousButton)?.text = if (continuous) "■  End conversation" else "↔  Continuous conversation"
         detectedTurnLanguage = "und"
         createVoiceRecognizerIfNeeded()
         startVoiceRecognition()
@@ -264,9 +280,11 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
 
     private fun stopVoiceSession() {
         continuousListening = false
+        voiceListening = false
         voiceHandler.removeCallbacksAndMessages(null)
         try { speechRecognizer?.cancel() } catch (_: Exception) {}
-        findViewById<MaterialButton?>(R.id.voiceMicButton)?.text = "🎙  Start conversation"
+        findViewById<MaterialButton?>(R.id.voiceMicButton)?.text = "🎙  Translate sentence"
+        findViewById<MaterialButton?>(R.id.voiceContinuousButton)?.text = "↔  Continuous conversation"
     }
 
     private fun createVoiceRecognizerIfNeeded() {
@@ -284,12 +302,16 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                     if (continuousListening) {
                         voiceStatus("Reconnecting microphone…")
                         scheduleVoiceRestart(900)
-                    } else voiceStatus("Speech recognition stopped.")
+                    } else {
+                        voiceListening = false
+                        findViewById<MaterialButton?>(R.id.voiceMicButton)?.text = "🎙  Translate sentence"
+                        voiceStatus("Speech recognition stopped. Tap the microphone to try again.")
+                    }
                 }
                 override fun onResults(results: Bundle?) {
                     val spoken = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty()
                     if (spoken.isBlank()) {
-                        if (continuousListening) scheduleVoiceRestart(500)
+                        if (continuousListening) scheduleVoiceRestart(500) else { voiceListening = false; findViewById<MaterialButton?>(R.id.voiceMicButton)?.text = "🎙  Translate sentence" }
                         return
                     }
                     voiceOriginal = spoken
@@ -328,7 +350,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     }
 
     private fun startVoiceRecognition() {
-        if (!continuousListening) return
+        if (!voiceListening) return
         try {
             createVoiceRecognizerIfNeeded()
             speechRecognizer?.startListening(voiceRecognitionIntent)
@@ -395,17 +417,23 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                         val translatedLanguageName = when (to) { "es" -> "Spanish"; "pt" -> "Portuguese"; else -> "English" }
                         findViewById<TextView?>(R.id.voiceTranslationLabel)?.text = "$targetFlag  $translatedLanguageName translation"
                         findViewById<MaterialButton?>(R.id.voiceTranslatedSpeakButton)?.text = "$targetFlag  🔊  $translatedLanguageName"
-                        voiceStatus("$languageName → $translatedLanguageName. Listening for the next speaker…")
-                        scheduleVoiceRestart(850)
+                        if (continuousListening) {
+                            voiceStatus("$languageName → $translatedLanguageName. Listening for the next speaker…")
+                            scheduleVoiceRestart(850)
+                        } else {
+                            voiceListening = false
+                            voiceStatus("Translation ready. Tap the microphone to translate another sentence.")
+                            findViewById<MaterialButton?>(R.id.voiceMicButton)?.text = "🎙  Translate sentence"
+                        }
                     }
                     ?.addOnFailureListener {
                         voiceStatus("Translation failed: ${it.localizedMessage}")
-                        scheduleVoiceRestart(1000)
+                        if (continuousListening) scheduleVoiceRestart(1000) else { voiceListening = false; findViewById<MaterialButton?>(R.id.voiceMicButton)?.text = "🎙  Translate sentence" }
                     }
             }
             ?.addOnFailureListener {
                 voiceStatus("Language model download failed. Check your internet connection.")
-                scheduleVoiceRestart(1400)
+                if (continuousListening) scheduleVoiceRestart(1400) else { voiceListening = false; findViewById<MaterialButton?>(R.id.voiceMicButton)?.text = "🎙  Translate sentence" }
             }
     }
 
