@@ -495,7 +495,7 @@ class TouristExplorerActivity : AppCompatActivity(), LocationListener {
             style.addLayer(SymbolLayer(PLACES_CLUSTER_COUNT_LAYER_ID, PLACES_SOURCE_ID)
                 .withFilter(Expression.has("point_count"))
                 .withProperties(
-                    textField(Expression.get("point_count")),
+                    textField("{point_count}"),
                     textColor("#FFF5D8"),
                     textSize(14f),
                     textHaloColor("#075640"),
