@@ -500,8 +500,7 @@ class TouristExplorerActivity : AppCompatActivity(), LocationListener {
                     textSize(14f),
                     textHaloColor("#075640"),
                     textHaloWidth(1.5f),
-                    textAllowOverlap(true),
-                    textIgnorePlacement(true)
+                    textAllowOverlap(true)
                 ))
             placesLayerReady = true
         } catch (error: Exception) {
