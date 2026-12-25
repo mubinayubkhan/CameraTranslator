@@ -28,14 +28,13 @@
             android:padding="12dp">
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/explorerBackButton"
-                style="@style/Widget.MaterialComponents.Button.TextButton"
-                android:layout_width="44dp"
+                style="@style/Widget.CameraTranslator.Button.Icon"
+                android:layout_width="48dp"
                 android:layout_height="48dp"
                 android:contentDescription="Back to home"
-                android:minWidth="0dp"
                 android:text="‹"
-                android:textColor="@color/gold"
-                android:textSize="30sp" />
+                android:textSize="32sp"
+                app:backgroundTint="@android:color/transparent" />
             <LinearLayout
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
