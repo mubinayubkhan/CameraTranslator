@@ -61,7 +61,7 @@ import org.maplibre.android.style.layers.PropertyFactory.textSize
 import org.maplibre.android.style.layers.PropertyFactory.textHaloColor
 import org.maplibre.android.style.layers.PropertyFactory.textHaloWidth
 import org.maplibre.android.style.layers.PropertyFactory.textAllowOverlap
-import org.maplibre.android.style.layers.Filter
+import org.maplibre.android.style.expressions.Expression
 import org.maplibre.android.style.sources.GeoJsonSource
 import org.maplibre.android.style.sources.GeoJsonOptions
 import org.maplibre.geojson.Feature
@@ -480,19 +480,19 @@ class TouristExplorerActivity : AppCompatActivity(), LocationListener {
             )
             style.addSource(clusteredSource)
             style.addLayer(CircleLayer(PLACES_CLUSTER_CIRCLE_LAYER_ID, PLACES_SOURCE_ID)
-                .withFilter(Filter.has("point_count"))
+                .withFilter(Expression.has("point_count"))
                 .withProperties(
                     circleRadius(22f), circleColor("#075640"),
                     circleStrokeColor("#D6B56D"), circleStrokeWidth(2.5f)
                 ))
             style.addLayer(SymbolLayer(PLACES_CLUSTER_COUNT_LAYER_ID, PLACES_SOURCE_ID)
-                .withFilter(Filter.has("point_count"))
+                .withFilter(Expression.has("point_count"))
                 .withProperties(
                     textField("{point_count}"), textColor("#FFF5D8"), textSize(13f),
                     textHaloColor("#075640"), textHaloWidth(1f), textAllowOverlap(true)
                 ))
             style.addLayer(SymbolLayer(PLACES_LAYER_ID, PLACES_SOURCE_ID)
-                .withFilter(Filter.not(Filter.has("point_count")))
+                .withFilter(Expression.not(Expression.has("point_count")))
                 .withProperties(
                     iconImage("{marker_icon}"), iconSize(0.42f), iconAnchor("bottom"),
                     iconAllowOverlap(true), iconIgnorePlacement(true)
