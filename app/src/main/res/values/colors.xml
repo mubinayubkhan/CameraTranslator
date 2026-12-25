@@ -5,4 +5,6 @@
     <color name="gold">#D6B56D</color>
     <color name="ivory">#FFF9EA</color>
     <color name="charcoal">#242923</color>
+    <color name="emerald_surface">#075640</color>
+    <color name="gold_ripple">#55D6B56D</color>
 </resources>
