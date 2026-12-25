@@ -485,17 +485,23 @@ class TouristExplorerActivity : AppCompatActivity(), LocationListener {
                     circleRadius(22f), circleColor("#075640"),
                     circleStrokeColor("#D6B56D"), circleStrokeWidth(2.5f)
                 ))
-            style.addLayer(SymbolLayer(PLACES_CLUSTER_COUNT_LAYER_ID, PLACES_SOURCE_ID)
-                .withFilter(Expression.has("point_count"))
-                .withProperties(
-                    textField("{point_count}"), textColor("#FFF5D8"), textSize(13f),
-                    textHaloColor("#075640"), textHaloWidth(1f), textAllowOverlap(true)
-                ))
             style.addLayer(SymbolLayer(PLACES_LAYER_ID, PLACES_SOURCE_ID)
                 .withFilter(Expression.not(Expression.has("point_count")))
                 .withProperties(
                     iconImage("{marker_icon}"), iconSize(0.42f), iconAnchor("bottom"),
                     iconAllowOverlap(true), iconIgnorePlacement(true)
+                ))
+            // Keep the count label above every marker layer so the number stays visible.
+            style.addLayer(SymbolLayer(PLACES_CLUSTER_COUNT_LAYER_ID, PLACES_SOURCE_ID)
+                .withFilter(Expression.has("point_count"))
+                .withProperties(
+                    textField(Expression.get("point_count")),
+                    textColor("#FFF5D8"),
+                    textSize(14f),
+                    textHaloColor("#075640"),
+                    textHaloWidth(1.5f),
+                    textAllowOverlap(true),
+                    textIgnorePlacement(true)
                 ))
             placesLayerReady = true
         } catch (error: Exception) {
