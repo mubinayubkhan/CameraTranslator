@@ -55,7 +55,15 @@ import org.maplibre.android.style.layers.PropertyFactory.circleRadius
 import org.maplibre.android.style.layers.PropertyFactory.circleColor
 import org.maplibre.android.style.layers.PropertyFactory.circleStrokeColor
 import org.maplibre.android.style.layers.PropertyFactory.circleStrokeWidth
+import org.maplibre.android.style.layers.PropertyFactory.textField
+import org.maplibre.android.style.layers.PropertyFactory.textColor
+import org.maplibre.android.style.layers.PropertyFactory.textSize
+import org.maplibre.android.style.layers.PropertyFactory.textHaloColor
+import org.maplibre.android.style.layers.PropertyFactory.textHaloWidth
+import org.maplibre.android.style.layers.PropertyFactory.textAllowOverlap
+import org.maplibre.android.style.layers.Filter
 import org.maplibre.android.style.sources.GeoJsonSource
+import org.maplibre.android.style.sources.GeoJsonOptions
 import org.maplibre.geojson.Feature
 import org.maplibre.geojson.FeatureCollection
 import org.maplibre.geojson.Point
@@ -203,7 +211,17 @@ class TouristExplorerActivity : AppCompatActivity(), LocationListener {
                 }
                 mapView.visibility = android.view.View.VISIBLE
                 mapLibreMap.addOnMapClickListener { point ->
-                    showPlaceAt(point)
+                    val screenPoint = mapLibreMap.projection.toScreenLocation(point)
+                    val clusterHits = mapLibreMap.queryRenderedFeatures(
+                        screenPoint, PLACES_CLUSTER_CIRCLE_LAYER_ID
+                    )
+                    if (clusterHits.isNotEmpty()) {
+                        mapLibreMap.animateCamera(
+                            CameraUpdateFactory.newLatLngZoom(
+                                point, (mapLibreMap.cameraPosition.zoom + 2.2).coerceAtMost(18.0)
+                            ), 350
+                        )
+                    } else showPlaceAt(point)
                     true
                 }
                 checkLocationPermissionAndStart()
@@ -455,11 +473,30 @@ class TouristExplorerActivity : AppCompatActivity(), LocationListener {
                     ?: throw IllegalStateException("Could not load map marker $imageId")
                 style.addImage(imageId, bitmap)
             }
-            style.addSource(GeoJsonSource(PLACES_SOURCE_ID, FeatureCollection.fromFeatures(emptyArray())))
-            style.addLayer(SymbolLayer(PLACES_LAYER_ID, PLACES_SOURCE_ID).withProperties(
-                iconImage("{marker_icon}"), iconSize(0.42f), iconAnchor("bottom"),
-                iconAllowOverlap(true), iconIgnorePlacement(true)
-            ))
+            val clusteredSource = GeoJsonSource(
+                PLACES_SOURCE_ID,
+                FeatureCollection.fromFeatures(emptyArray()),
+                GeoJsonOptions().withCluster(true).withClusterRadius(58).withClusterMaxZoom(14)
+            )
+            style.addSource(clusteredSource)
+            style.addLayer(CircleLayer(PLACES_CLUSTER_CIRCLE_LAYER_ID, PLACES_SOURCE_ID)
+                .withFilter(Filter.has("point_count"))
+                .withProperties(
+                    circleRadius(22f), circleColor("#075640"),
+                    circleStrokeColor("#D6B56D"), circleStrokeWidth(2.5f)
+                ))
+            style.addLayer(SymbolLayer(PLACES_CLUSTER_COUNT_LAYER_ID, PLACES_SOURCE_ID)
+                .withFilter(Filter.has("point_count"))
+                .withProperties(
+                    textField("{point_count}"), textColor("#FFF5D8"), textSize(13f),
+                    textHaloColor("#075640"), textHaloWidth(1f), textAllowOverlap(true)
+                ))
+            style.addLayer(SymbolLayer(PLACES_LAYER_ID, PLACES_SOURCE_ID)
+                .withFilter(Filter.not(Filter.has("point_count")))
+                .withProperties(
+                    iconImage("{marker_icon}"), iconSize(0.42f), iconAnchor("bottom"),
+                    iconAllowOverlap(true), iconIgnorePlacement(true)
+                ))
             placesLayerReady = true
         } catch (error: Exception) {
             locationStatus.text = "Map ready • place markers unavailable"
@@ -1803,6 +1840,8 @@ class TouristExplorerActivity : AppCompatActivity(), LocationListener {
         private const val KEY_ZOOM = "last_map_zoom"
         private const val PLACES_SOURCE_ID = "explorer-tourist-places-source"
         private const val PLACES_LAYER_ID = "explorer-tourist-places-layer"
+        private const val PLACES_CLUSTER_CIRCLE_LAYER_ID = "explorer-place-clusters"
+        private const val PLACES_CLUSTER_COUNT_LAYER_ID = "explorer-place-cluster-count"
         private const val LOCATION_SOURCE_ID = "explorer-user-location-source"
         private const val LOCATION_LAYER_ID = "explorer-user-location-layer"
         private const val LOCATION_PERMISSION_REQUEST = 7401
