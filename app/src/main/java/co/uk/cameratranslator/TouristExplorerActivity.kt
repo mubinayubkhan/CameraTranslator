@@ -498,7 +498,7 @@ class TouristExplorerActivity : AppCompatActivity(), LocationListener {
                 .withProperties(
                     textField("{point_count}"),
                     // OpenFreeMap Liberty serves Noto Sans glyphs, not MapLibre's default Open Sans stack.
-                    textFont("Noto Sans Regular"),
+                    textFont(arrayOf("Noto Sans Regular")),
                     textColor("#FFF5D8"),
                     textSize(14f),
                     textHaloColor("#075640"),
