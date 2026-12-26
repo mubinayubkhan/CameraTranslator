@@ -61,6 +61,7 @@ import org.maplibre.android.style.layers.PropertyFactory.textSize
 import org.maplibre.android.style.layers.PropertyFactory.textHaloColor
 import org.maplibre.android.style.layers.PropertyFactory.textHaloWidth
 import org.maplibre.android.style.layers.PropertyFactory.textAllowOverlap
+import org.maplibre.android.style.layers.PropertyFactory.textFont
 import org.maplibre.android.style.expressions.Expression
 import org.maplibre.android.style.sources.GeoJsonSource
 import org.maplibre.android.style.sources.GeoJsonOptions
@@ -496,6 +497,8 @@ class TouristExplorerActivity : AppCompatActivity(), LocationListener {
                 .withFilter(Expression.has("point_count"))
                 .withProperties(
                     textField("{point_count}"),
+                    // OpenFreeMap Liberty serves Noto Sans glyphs, not MapLibre's default Open Sans stack.
+                    textFont("Noto Sans Regular"),
                     textColor("#FFF5D8"),
                     textSize(14f),
                     textHaloColor("#075640"),
